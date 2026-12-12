@@ -436,3 +436,30 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.agency {
+  margin-top: 24px;
+}
+.agency h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.agency p {
+  color: var(--dim);
+  font-size: 14px;
+  margin: 6px 0 14px;
+}
+.agency li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 16px;
+  align-items: center;
+  font-size: 14px;
+}
+.agency li + li {
+  border-top: 1px solid var(--line);
+}
+.agency strong {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}

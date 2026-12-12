@@ -3,6 +3,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { audit, principal, profile, sessionRequest } from "./identity";
+import { staffRequest } from "./staff";
 import { team } from "./team";
 import { integrations } from "./integrations";
 import type { Workspace } from "./types";
@@ -20,6 +21,7 @@ async function bootstrap(db: PGlite, key: Buffer) {
     ["iam.account", "002-access.sql"],
     ["crm.integration", "003-integrations.sql"],
     ["iam.agency_owner", "004-portfolio.sql"],
+    ["iam.staff", "005-staff.sql"],
   ]) {
     const check = await db.query<{ pending: boolean }>(
       "SELECT to_regclass($1) IS NULL AS pending",
@@ -105,24 +107,22 @@ export async function openStore(directory: string) {
   const session = (token: string, body?: unknown) =>
     sessionRequest(db, key, identity, directory, token, body);
 
-  async function create(token: string, body: unknown) {
+  async function withAgencySession<T>(
+    token: string,
+    action: string,
+    use: (
+      tx: Transaction,
+      user: Awaited<ReturnType<typeof profile>>,
+      requestId: string,
+    ) => Promise<T>,
+  ) {
     const requestId = randomUUID();
-    const action = "portfolio.create";
     let actor: string | undefined;
     try {
       return await db.transaction(async (tx) => {
         const user = await profile(tx, identity, token);
         actor = user.id;
-        const result = await provision(tx, identity, user, body);
-        await audit(
-          tx,
-          requestId,
-          action,
-          result.replay ? "replay" : "ok",
-          actor,
-          result.workspaceId,
-        );
-        return result;
+        return use(tx, user, requestId);
       });
     } catch (error) {
       if (error instanceof CrmError && error.status === 403)
@@ -131,6 +131,29 @@ export async function openStore(directory: string) {
         );
       throw error;
     }
+  }
+
+  function create(token: string, body: unknown) {
+    return withAgencySession(token, "portfolio.create", async (tx, user, requestId) => {
+      const result = await provision(tx, identity, user, body);
+      await audit(
+        tx,
+        requestId,
+        "portfolio.create",
+        result.replay ? "replay" : "ok",
+        user.id,
+        result.workspaceId,
+      );
+      return result;
+    });
+  }
+
+  function staff(token: string, body: unknown) {
+    return withAgencySession(token, "agency.staff", async (tx, user, requestId) => {
+      const result = await staffRequest(tx, identity, user.id, requestId, body);
+      await audit(tx, requestId, "agency.staff", "ok", user.id);
+      return result;
+    });
   }
 
   async function manage(
@@ -146,7 +169,26 @@ export async function openStore(directory: string) {
       async (tx, scope) => {
         if (area === "team") {
           await tx.exec("SET LOCAL ROLE access_user");
-          return team(tx, identity, id, scope.actor, body);
+          const direct = await team(tx, identity, id, scope.actor, body);
+          const { rows } = await tx.query<{
+            id: string;
+            email_enc: Uint8Array;
+            role: string;
+          }>(
+            `
+            SELECT f.id,f.email_enc,x.role FROM iam.assignment x JOIN iam.staff f ON f.id=x.staff_id
+            JOIN iam.account a ON a.id=f.user_id
+            WHERE x.workspace_id=$1 AND NOT f.revoked AND NOT a.disabled ORDER BY f.created_at,f.id`,
+            [id],
+          );
+          return {
+            ...direct,
+            assigned: rows.map((row) => ({
+              id: row.id,
+              role: row.role,
+              email: identity.open(row.id, "staff.email", row.email_enc),
+            })),
+          };
         }
         return integrations(
           tx,
@@ -211,6 +253,7 @@ export async function openStore(directory: string) {
     session,
     manage,
     provision: create,
+    staff,
     execute,
     close: () => db.close(),
   };

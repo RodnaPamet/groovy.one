@@ -8,6 +8,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { AccessError, messageFor, request } from "@/features/access/request";
 import { initials } from "@/features/crm/records";
 import type { Session } from "@/server/types";
+import StaffAccess from "./StaffAccess";
 import styles from "./Portfolio.module.css";
 
 type PortfolioProps = {
@@ -104,6 +105,11 @@ export default function Portfolio({
         </div>
         {preferred && (
           <div className={styles.actions}>
+            <StaffAccess
+              agencies={agencies}
+              preferred={preferred}
+              onDenied={onDenied}
+            />
             <Button
               className="crm-primary"
               type="button"

@@ -68,7 +68,7 @@ async function assignOwner(tx: Transaction, user: string, agencyId: string) {
 
 async function createAgency(tx: Transaction, user: string, name: string) {
   const agencyId = randomUUID();
-  await tx.query("INSERT INTO iam.agency VALUES ($1,$2)", [agencyId, name]);
+  await tx.query("INSERT INTO iam.agency(id,name) VALUES ($1,$2)", [agencyId, name]);
   await assignOwner(tx, user, agencyId);
   return agencyId;
 }
