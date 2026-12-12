@@ -54,7 +54,7 @@ export async function checkLogin(db: Database, name: string) {
       AND (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb
         OR r.rolname <> ALL($2::text[])))
     AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace IN
-      (SELECT oid FROM pg_namespace WHERE nspname IN ('iam','crm')) AND pg_has_role(relowner,'MEMBER'))`,
+      (SELECT oid FROM pg_namespace WHERE nspname IN ('iam','crm','jobs')) AND pg_has_role(relowner,'MEMBER'))`,
     [
       name,
       [

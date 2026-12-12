@@ -23,7 +23,8 @@
     "verify:coverage": "node scripts/check-coverage.mjs",
     "setup": "tsx scripts/setup.mts",
     "setup:agency": "tsx scripts/setup.mts --agency",
-    "migrate": "tsx scripts/migrate.mts"
+    "migrate": "tsx scripts/migrate.mts",
+    "worker": "tsx scripts/worker.mts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
