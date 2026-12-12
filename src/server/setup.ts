@@ -5,6 +5,7 @@ import { z } from "zod";
 
 export const setupFiles = {
   initial: "setup.json",
+  support: "support-setup.json",
   agency: "agency-setup.json",
 } as const;
 export const setupLifetimeMs = 30 * 60_000;
@@ -20,9 +21,9 @@ const record = z.strictObject({
 export async function setupKind(
   directory: string,
   hash: string,
-): Promise<"initial" | "agency" | null> {
+): Promise<keyof typeof setupFiles | null> {
   if (!sha256.test(hash)) return null;
-  for (const kind of ["initial", "agency"] as const) {
+  for (const kind of ["initial", "agency", "support"] as const) {
     let input: unknown;
     try {
       input = JSON.parse(

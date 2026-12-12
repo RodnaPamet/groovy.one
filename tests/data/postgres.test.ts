@@ -14,7 +14,7 @@ import {
 } from "../../src/server/store";
 import { registerOwner } from "./owner";
 import { verifyKey } from "../../src/server/key-binding";
-import { newToken } from "../../src/server/credentials";
+import { digest, totp, newToken } from "../../src/server/credentials";
 
 test("PostgreSQL pool resets scope and enforces live grants on every checkout", async (t) => {
   const url = process.env.GROOVY_TEST_POSTGRES;
@@ -131,6 +131,55 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
   await assert.rejects(worker.query("SELECT * FROM crm.contact"), {
     code: "42501",
   });
+
+  const supportCode = newToken();
+  await writeFile(
+    join(dir, "support-setup.json"),
+    JSON.stringify({
+      hash: digest(supportCode),
+      expiresAt: Date.now() + 60000,
+    }),
+    { mode: 0o600 },
+  );
+  const enrollment = await store.session("", {
+    action: "prepare",
+    code: supportCode,
+  });
+  const otp = totp(
+    (enrollment.data as { secret: string }).secret,
+    Math.floor(Date.now() / 30000),
+  );
+  const email = "support@example.test";
+  const { token: supportToken } = await store.session("", {
+    action: "register",
+    email,
+    code: supportCode,
+    otp,
+    password: newToken(),
+  });
+  assert.ok(supportToken);
+  const createGrant = () =>
+    store.support(token, {
+      action: "approve",
+      email,
+      workspace: "studio",
+      reason: "Ticket 175",
+    });
+  const approvals = await Promise.allSettled([createGrant(), createGrant()]);
+  assert.equal(approvals.filter((a) => a.status === "fulfilled").length, 1);
+  const grants = (await store.support(supportToken, { action: "inbox" })) as {
+    id: string;
+  }[];
+  assert.equal(grants.length, 1);
+  const id = grants[0].id;
+  const visit = () => store.support(supportToken, { action: "read", id });
+  assert.equal(
+    ((await visit()) as { contacts: unknown[] }).contacts.length,
+    21,
+  );
+  await store.support(token, { action: "revoke", workspace: "studio", id });
+  await assert.rejects(visit(), { status: 403 });
+  await assert.rejects(app.exec("SET ROLE support_viewer"), { code: "42501" });
   const membership = (await store.manage(token, "studio", "team", {
     action: "invite",
     email: "rep@example.test",

@@ -90,7 +90,7 @@ export async function team(
       const index = crypto.emailIndex(email);
       const [account] = (
         await tx.query<{ id: string; disabled: boolean }>(
-          "SELECT id, disabled FROM iam.account WHERE email_index = $1",
+          "SELECT id, (disabled OR support) AS disabled FROM iam.account WHERE email_index = $1",
           [index],
         )
       ).rows;

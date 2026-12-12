@@ -20,4 +20,5 @@ next-env.d.ts
 **/setup.json
 **/.setup-*
 **/agency-setup.json
+**/support-setup.json
 **/.agency-setup-*

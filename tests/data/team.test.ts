@@ -13,6 +13,10 @@ test("workspace grants, invitation codes and immutable administrator access", as
   await db.exec(await readFile("db/001-crm.sql", "utf8"));
   await db.exec("INSERT INTO crm.workspace VALUES ('studio','Studio'), ('harbor','Harbor')");
   await db.exec(await readFile("db/002-access.sql", "utf8"));
+  for (const file of [
+    "003-integrations.sql", "004-portfolio.sql", "005-staff.sql",
+    "006-pools.sql", "007-outbox.sql", "008-support.sql",
+  ]) await db.exec(await readFile("db/" + file, "utf8"));
   const crypto = workspaceCrypto(randomBytes(32), "identity");
   const ownerEmail = "owner@example.test";
   const ownerGrant = randomUUID();

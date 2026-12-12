@@ -6,6 +6,7 @@ import type { Database, Transaction } from "./types";
 import { postgres, checkLogin } from "./postgres";
 import { digest } from "./credentials";
 import { audit, profile, sessionRequest } from "./identity";
+import { supportRequest } from "./support";
 import { operations } from "./jobs";
 import { staffRequest } from "./staff";
 import { team } from "./team";
@@ -28,6 +29,7 @@ export async function bootstrap(db: Database, key: Buffer) {
     ["iam.staff", "005-staff.sql"],
     ["crm.session_scope(text)", "006-pools.sql"],
     ["jobs.outbox", "007-outbox.sql"],
+    ["iam.support_grant", "008-support.sql"],
   ]) {
     const check = await db.query<{ pending: boolean }>(
       table.includes("(")
@@ -178,7 +180,10 @@ function createStore(
         return use(tx, user, requestId);
       });
     } catch (error) {
-      if (error instanceof CrmError && error.status === 403)
+      if (
+        error instanceof CrmError &&
+        (error.status === 403 || action === "support.access")
+      )
         await db.transaction((tx) =>
           audit(tx, requestId, action, error.code, actor),
         );
@@ -324,6 +329,10 @@ function createStore(
     db,
     session,
     manage,
+    support: (token: string, body: unknown) =>
+      withAgencySession(token, "support.access", (tx, user, rid) =>
+        supportRequest(tx, key, user, rid, body),
+      ),
     provision: create,
     staff,
     execute,

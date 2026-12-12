@@ -1,6 +1,6 @@
 export type Agency = { id: string; name: string };
 export type Workspace = { agencyId: string; id: string; name: string; agency: string; role: "admin" | "editor" | "viewer" };
-export type Session = { agencies: Agency[]; id: string; email: string; workspaces: Workspace[] };
+export type Session = { support?: boolean; agencies: Agency[]; id: string; email: string; workspaces: Workspace[] };
 export type Stage = { id: string; name: string };
 export type Opportunity = { id: string; title: string; value: number; stageId: string };
 
@@ -65,3 +65,14 @@ export type JobSummary = {
   generation: number;
   createdAt: string;
 };
+
+export type SupportGrant = {
+  agency: string;
+  id: string;
+  workspace: string;
+  name: string;
+  email: string;
+  reason: string;
+  expires: string;
+};
+export type SupportView = { grant: SupportGrant; contacts: Contact[]; stages: Stage[] };
