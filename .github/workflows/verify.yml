@@ -12,7 +12,18 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
     env:
+      GROOVY_TEST_POSTGRES: postgres://postgres:local-ci-only@127.0.0.1:5432/postgres
       NEXT_TELEMETRY_DISABLED: '1'
       GROOVY_BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:

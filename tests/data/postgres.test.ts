@@ -1,0 +1,176 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID, randomBytes } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { postgres, checkLogin } from "../../src/server/postgres";
+import { bootstrap, inWorkspace, openStore } from "../../src/server/store";
+import { registerOwner } from "./owner";
+import { verifyKey } from "../../src/server/key-binding";
+import { newToken } from "../../src/server/credentials";
+
+test("PostgreSQL pool resets scope and enforces live grants on every checkout", async (t) => {
+  const url = process.env.GROOVY_TEST_POSTGRES;
+  assert.ok(
+    url,
+    "Point GROOVY_TEST_POSTGRES at a disposable empty PostgreSQL 17 cluster",
+  );
+  assert.ok(["localhost", "127.0.0.1"].includes(new URL(url).hostname));
+  const root = postgres(url, 1);
+  t.after(() => root.close());
+  assert.deepEqual(
+    (
+      await root.query(
+        "SELECT FROM pg_namespace WHERE nspname IN ('iam','crm')",
+      )
+    ).rows,
+    [],
+  );
+  const dir = await mkdtemp(join(tmpdir(), "groovy-pg-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  delete process.env.GROOVY_MASTER_KEY_FILE;
+  const key = randomBytes(32);
+  await writeFile(join(dir, "master.key"), key, { mode: 0o600 });
+  await bootstrap(root, key);
+  await root.exec("RESET ROLE");
+  await root.transaction(async (tx) => {
+    await tx.exec("DELETE FROM iam.key_binding");
+    await assert.rejects(verifyKey(tx, key, true), /verification failed/);
+    await verifyKey(tx, key);
+  });
+  async function login(name: string) {
+    const u = new URL(url!);
+    u.username = "groovy_" + name;
+    u.password = newToken();
+    await root.exec(
+      "ALTER ROLE groovy_" + name + " LOGIN PASSWORD '" + u.password + "'",
+    );
+    return u.href;
+  }
+  const appUrl = await login("app"),
+    identityUrl = await login("identity"),
+    workerUrl = await login("worker");
+  const app = postgres(appUrl, 1),
+    worker = postgres(workerUrl, 1);
+  t.after(async () => {
+    await app.close();
+    await worker.close();
+  });
+  assert.equal(app.closed, false);
+  await checkLogin(worker, "groovy_worker");
+  await assert.rejects(openStore(dir, appUrl, ""), /Both/);
+  await assert.rejects(openStore(dir, url, identityUrl), /Unsafe/);
+  for (const pool of [app, worker]) {
+    await assert.rejects(pool.exec("SET ROLE access_user"), { code: "42501" });
+    await assert.rejects(pool.query("SELECT * FROM iam.session"), {
+      code: "42501",
+    });
+  }
+  const store = await openStore(dir, appUrl, identityUrl);
+  t.after(() => store.close());
+  const token = await registerOwner(store, dir);
+  const second = await store.provision(token, {
+    action: "agency",
+    agencyName: "North",
+    clientName: "North A",
+    requestId: randomUUID(),
+  });
+  const third = await store.provision(token, {
+    action: "client",
+    agencyId: second.agencyId,
+    clientName: "North B",
+    requestId: randomUUID(),
+  });
+  const ids = ["studio", second.workspaceId, "harbor", third.workspaceId];
+  for (const id of ids)
+    await store.execute(token, id, "POST", { name: "Probe " + id });
+  const membership = (await store.manage(token, "studio", "team", {
+    action: "invite",
+    email: "rep@example.test",
+    role: "editor",
+  })) as { code: string };
+  const { token: rep } = await store.session("", {
+    action: "register",
+    code: membership.code,
+    email: "rep@example.test",
+    password: newToken(),
+  });
+  assert.ok(rep);
+  await assert.rejects(store.execute(rep, "harbor", "GET"), { status: 403 });
+  await assert.rejects(store.execute("expired", "studio", "GET"), {
+    status: 401,
+  });
+  const tables = await root.query<{ name: string; forced: boolean }>(
+    `SELECT nspname||'.'||relname AS name,relrowsecurity AND relforcerowsecurity AS forced FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE nspname IN ('crm','iam') AND relkind IN ('r','p','v','m')`,
+  );
+  const directory = [
+    "account",
+    "agency",
+    "agency_member",
+    "agency_owner",
+    "audit",
+    "client",
+    "effective_access",
+    "enrollment",
+    "key_binding",
+    "membership",
+    "portfolio_request",
+    "session",
+    "setup_receipt",
+    "staff",
+    "throttle",
+  ].map((n) => "iam." + n);
+  assert.deepEqual(
+    tables.rows
+      .filter((r) => !r.forced)
+      .map((r) => r.name)
+      .sort(),
+    directory.sort(),
+  );
+  const rollback = new Error("planned rollback");
+  for (let i = 0; i < 1000; i++) {
+    const id = ids[i % 4],
+      foreign = ids[(i + 1) % 4];
+    const attempt = inWorkspace(app, token, id, async (tx) => {
+      const visible = await tx.query(
+        "SELECT DISTINCT workspace_id FROM crm.contact",
+      );
+      assert.deepEqual(visible.rows, [{ workspace_id: id }]);
+      assert.equal(
+        (
+          await tx.query(
+            "UPDATE crm.contact SET version=version+1 WHERE workspace_id=$1",
+            [foreign],
+          )
+        ).affectedRows,
+        0,
+      );
+      if (i % 5 === 0) throw rollback;
+    });
+    if (i % 5 === 0) await assert.rejects(attempt, rollback);
+    else await attempt;
+    assert.deepEqual(
+      (
+        await app.query(
+          "SELECT current_user AS login,nullif(current_setting('app.tenant_id',true),'') AS tenant,nullif(current_setting('app.actor_id',true),'') AS actor,nullif(current_setting('app.request_id',true),'') AS request,nullif(current_setting('app.session_hash',true),'') AS session",
+        )
+      ).rows,
+      [
+        {
+          login: "groovy_app",
+          tenant: null,
+          actor: null,
+          request: null,
+          session: null,
+        },
+      ],
+    );
+  }
+  await root.exec("UPDATE iam.membership SET revoked=true WHERE role='editor'");
+  await assert.rejects(store.execute(rep, "studio", "GET"), { status: 403 });
+  assert.equal(
+    (await store.execute(token, "studio", "GET")).contacts[0].name,
+    "Probe studio",
+  );
+});

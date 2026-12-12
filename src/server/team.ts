@@ -1,4 +1,4 @@
-import type { Transaction } from "@electric-sql/pglite";
+import type { Transaction } from "./types";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { digest, newToken } from "./credentials";

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setupKind } from "./setup";
 import { initializeOwner } from "./portfolio";
-import type { PGlite, Transaction } from "@electric-sql/pglite";
+import type { Database, Transaction } from "./types";
 import { z } from "zod";
 import {
   checkPassword,
@@ -258,7 +258,7 @@ export async function audit(
 
 // Reserve attempts in a separate transaction so failed logins and rollbacks
 // cannot reset their own counter. The database only stores keyed email digests.
-async function throttle(db: PGlite, bucket: string) {
+async function throttle(db: Database, bucket: string) {
   const attempts = await db.transaction(async (tx) => {
     await tx.exec(
       "SET LOCAL ROLE access_user; DELETE FROM iam.throttle WHERE until_at<=now()",
@@ -282,7 +282,7 @@ async function throttle(db: PGlite, bucket: string) {
 }
 
 export async function sessionRequest(
-  db: PGlite,
+  db: Database,
   key: Buffer,
   crypto: WorkspaceCrypto,
   directory: string,
@@ -329,6 +329,8 @@ export async function sessionRequest(
             : { email: pending.email, secret: null },
         };
       }
+      if (input.action === "register")
+        await tx.query("SELECT pg_advisory_xact_lock(708341)");
       const { id, setup } = await authenticate(tx, crypto, directory, input);
       const next = newToken();
       await tx.query("DELETE FROM iam.throttle WHERE bucket=$1", [bucket]);

@@ -6,6 +6,8 @@ import { join } from "node:path";
 
 // Never use an operator's configured root key for a disposable test database.
 delete process.env.GROOVY_MASTER_KEY_FILE;
+delete process.env.GROOVY_APP_URL;
+delete process.env.GROOVY_IDENTITY_URL;
 
 const baseURL = "http://127.0.0.1:3219";
 // The runner and Playwright workers each evaluate this config. Keep their

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Transaction } from "@electric-sql/pglite";
+import type { Transaction } from "./types";
 import { z } from "zod";
 import { digest } from "./credentials";
 import { crmRepository } from "./crm";
@@ -202,7 +202,8 @@ export async function provision(
     denied();
 
   // Reauthorize retries before returning any prior result. The receipt and
-  // every new grant are committed together on the single PGlite writer.
+  // every new grant commit together. Serialize concurrent creates by owner.
+  await tx.query("SELECT id FROM iam.account WHERE id=$1 FOR UPDATE", [user.id]);
   const fingerprint = digest(JSON.stringify(input));
   const {
     rows: [prior],
