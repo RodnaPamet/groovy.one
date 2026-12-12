@@ -1,4 +1,4 @@
-import { stages, workspaces } from "./fixtures";
+import { stages } from "./fixtures";
 import type { ContactInput, ContactUpdate } from "./types";
 
 export class CrmError extends Error {
@@ -12,7 +12,7 @@ function invalid(message: string): never {
 }
 
 export function requireWorkspace(id: string) {
-  if (!workspaces.some((workspace) => workspace.id === id)) {
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) {
     throw new CrmError(404, "WORKSPACE_NOT_FOUND", "Workspace not found.");
   }
 }

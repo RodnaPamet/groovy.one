@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { GET, POST, PATCH, dynamic, runtime } from "../../src/app/api/crm/route";
+import { registerOwner } from "./owner";
+import { newToken } from "../../src/server/credentials";
 import { handleCrm } from "../../src/server/http";
 import { demoStore, inWorkspace } from "../../src/server/store";
 import type { CrmData } from "../../src/server/types";
@@ -79,15 +81,33 @@ test("route-level client isolation and recovery from failed transactions", async
     await rm(dir, { recursive: true, force: true });
   });
 
-  const read = (client: string) => GET(new Request(endpoint + client, { headers }));
+  const token = await registerOwner(store, dir);
+  const signedIn = { ...headers, cookie: "groovy_session=" + token };
+  const read = (client: string) => GET(new Request(endpoint + client, { headers: signedIn }));
   const create = (client: string, data: unknown) =>
-    POST(new Request(endpoint + client, { method: "POST", headers, body: JSON.stringify(data) }));
+    POST(new Request(endpoint + client, { method: "POST", headers: signedIn, body: JSON.stringify(data) }));
   const edit = (client: string, data: unknown) =>
-    PATCH(new Request(endpoint + client, { method: "PATCH", headers, body: JSON.stringify(data) }));
+    PATCH(new Request(endpoint + client, { method: "PATCH", headers: signedIn, body: JSON.stringify(data) }));
 
   const [studio, harbor] = await Promise.all(["studio", "harbor"].map(async (client) => snapshot(await read(client))));
   const target = studio.contacts[0];
   const editToken = { id: target.id, version: target.version };
+
+  await t.test("missing and unknown sessions cannot read or create client records", async () => {
+    for (const cookie of ["", "other=" + token, "groovy_session=" + newToken()]) {
+      const anonymous = { ...headers, cookie };
+      const url = endpoint + "studio";
+      const response = await GET(new Request(url, { headers: anonymous }));
+      assert.equal(response.status, 401);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      assert.ok(!JSON.stringify(await response.json()).includes(target.email));
+      const write = await POST(new Request(url, {
+        method: "POST", headers: anonymous, body: JSON.stringify({ name: "Blocked" }),
+      }));
+      assert.equal(write.status, 401);
+    }
+    assert.deepEqual(await snapshot(await read("studio")), studio);
+  });
 
   await t.test("the same contact ID in another workspace is indistinguishable from a missing record", async () => {
     const foreign = await expectError(await edit("harbor", { ...editToken, stageId: "won" }), 404, "CONTACT_NOT_FOUND");
@@ -133,7 +153,7 @@ test("route-level client isolation and recovery from failed transactions", async
     assert.equal(contact.notes, patch.notes);
     assert.equal(contact.source, patch.source);
     await expectError(await edit("studio", patch), 409, "VERSION_CONFLICT");
-    const history = await inWorkspace(store.db, "studio", (tx) => tx.query(
+    const history = await inWorkspace(store.db, token, "studio", (tx) => tx.query(
       "SELECT from_stage, to_stage FROM crm.stage_change WHERE opportunity_id=$1", [saved.opportunity.id],
     ));
     assert.deepEqual(history.rows, [{ from_stage: null, to_stage: "new" }]);
@@ -144,7 +164,7 @@ test("route-level client isolation and recovery from failed transactions", async
     // Deliberately swap two ciphertexts in the isolated fixture. The second row
     // will fail authentication when the response snapshot is built after save.
     const before = await snapshot(await read("studio"));
-    const swap = () => inWorkspace(store.db, "studio", (tx) => tx.query(
+    const swap = () => inWorkspace(store.db, token, "studio", (tx) => tx.query(
       "UPDATE crm.contact SET phone_enc=notes_enc, notes_enc=phone_enc WHERE id=$1", [studio.contacts[1].id],
     ));
     await swap();

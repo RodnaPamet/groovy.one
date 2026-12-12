@@ -1,7 +1,6 @@
 import type { ContactInput } from "./types";
 
-// The local demo operator can open both workspaces. Replace this list with
-// authenticated membership resolution before accepting non-demo data.
+// Used only to seed a new local database. The runtime portfolio comes from active grants.
 export const workspaces = [
   { id: "studio", name: "Forma Studio" },
   { id: "harbor", name: "Harbor Dental" },

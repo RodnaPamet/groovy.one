@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Locator } from "@playwright/test";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -120,12 +120,39 @@ test("creative briefs simulate both providers without sending the prompt externa
   expect(unexpected).toEqual([]);
 });
 
+test("Clients search opens a scoped URL and Back restores the previous client", async ({
+  page,
+}) => {
+  await expect(page).toHaveURL("/?workspace=studio");
+  await button(page, "Clients").click();
+  const search = page.getByLabel("Search clients");
+  await search.fill("missing-workspace");
+  await expect(page.getByText("No matching clients.")).toBeVisible();
+  await search.fill("deNTal");
+  await expect(page.getByRole("button", { name: /Forma Studio/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: /Harbor Dental/ }).click();
+  await expect(page).toHaveURL("/?workspace=harbor");
+  await expect(page.getByText("Emma Rose", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/?workspace=studio");
+  await expect(page.getByLabel("Client workspace")).toHaveValue("studio");
+  await expect(page.getByText("Maya Brooks", { exact: true })).toBeVisible();
+  await expect(page.getByText("Emma Rose", { exact: true })).toHaveCount(0);
+});
+
 test.describe("phone", () => {
   test.use({
     viewport: { width: 360, height: 800 },
     hasTouch: true,
     isMobile: true,
   });
+  const nav = async (page: Page, label: string) => {
+    await button(page, "Open navigation").tap();
+    await button(page, label).tap();
+    await expect(page.getByRole("dialog")).toBeHidden();
+  };
   test("drawer, contact sheet, stage controls and studio fit the phone", async ({
     page,
   }) => {
@@ -135,26 +162,65 @@ test.describe("phone", () => {
       ).toBeLessThanOrEqual(360);
     }
     await fit();
-    const nav = async (label: string) => {
-      await button(page, "Open navigation").tap();
-      await button(page, label).tap();
-      await expect(page.getByRole("dialog")).toBeHidden();
-    };
-    await nav("Contacts");
+    await nav(page, "Contacts");
     await page.getByLabel("Filter contacts").fill("Maya");
     await page.getByText("Maya Brooks", { exact: true }).tap();
     await expect(page.getByLabel("Full name")).toHaveValue("Maya Brooks");
     await fit();
     await button(page, "Cancel").tap();
-    await nav("Pipeline");
+    await nav(page, "Pipeline");
     await page.getByLabel("Show stage").selectOption("qualified");
     await expect(page.getByLabel("Move Eli Morgan")).toBeVisible();
     await fit();
-    await nav("Creative Studio");
+    await nav(page, "Creative Studio");
     await expect(button(page, "Get estimate")).toBeVisible();
     expect(
       await page.getByLabel("Headline").evaluate((input) => input.clientWidth),
     ).toBeGreaterThan(200);
     await fit();
   });
+
+  test("sign-in and code entry fit the phone without an active session", async ({
+    page,
+  }) => {
+    await page.context().clearCookies();
+    await page.reload();
+    await fits(page.getByLabel("Email"));
+    await fits(page.getByLabel("Password", { exact: true }));
+    await fits(button(page, "Sign in"));
+    await button(page, "Use a setup or invitation code").tap();
+    await fits(page.getByLabel("Setup or invitation code"));
+    await fits(button(page, "Continue"));
+  });
+  test("client search, team invitations and provider controls fit the phone", async ({
+    page,
+  }) => {
+    await nav(page, "Clients");
+    await fits(page.getByLabel("Search clients"));
+    await nav(page, "Team");
+    await fits(button(page, "Invite member"));
+    await button(page, "Invite member").tap();
+    await fits(page.getByRole("dialog").getByLabel("Email"));
+    await fits(button(page, "Create invitation"));
+    await button(page, "Close").tap();
+    await expect(page.getByRole("dialog")).toBeHidden();
+
+    await nav(page, "Integrations");
+    const provider = page.getByRole("region", {
+      name: "Scenario",
+      exact: true,
+    });
+    await fits(provider.getByRole("button", { name: "Set up" }));
+    await provider.getByRole("button", { name: "Set up" }).tap();
+    await fits(provider.getByLabel("Demo project"));
+    await fits(button(page, "Connect locally"));
+  });
 });
+
+async function fits(control: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  await expect(control).toBeInViewport({ ratio: 0.99 });
+  expect(
+    await control.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+}

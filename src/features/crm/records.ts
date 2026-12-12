@@ -1,3 +1,4 @@
+import { AccessError } from "@/features/access/request";
 import type {
   Contact,
   ContactInput,
@@ -49,6 +50,11 @@ export async function records(
     cache: "no-store",
   });
   const result = await response.json();
-  if (!response.ok) throw Error(result.error || "Unable to load records");
+  if (!response.ok)
+    throw new AccessError(
+      response.status,
+      result.code,
+      result.error || "Unable to load records",
+    );
   return result;
 }

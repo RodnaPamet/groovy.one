@@ -16,3 +16,6 @@ next-env.d.ts
 
 *.key
 **/pgdata/
+
+**/setup.json
+**/.setup-*

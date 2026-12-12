@@ -14,7 +14,9 @@ export default function Editor({
   contact,
   close,
   save,
+  readOnly,
 }: {
+  readOnly: boolean;
   data: CrmData;
   contact: Contact | null;
   close: () => void;
@@ -29,7 +31,11 @@ export default function Editor({
   const sources = Array.from(new Set(data.contacts.map((c) => c.source)))
     .filter(Boolean)
     .sort();
-  const heading = contact ? "Edit contact" : "Add contact";
+  const heading = readOnly
+    ? "Contact details"
+    : contact
+      ? "Edit contact"
+      : "Add contact";
   return (
     <Sheet
       open
@@ -48,11 +54,10 @@ export default function Editor({
       />
       <Sheet.Body>
         <form
-          className="crm-form"
           id="contact-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (saving) return;
+            if (saving || readOnly) return;
             const f = new FormData(e.currentTarget);
             const get = (k: string) => String(f.get(k) ?? "").trim();
             const fields = {
@@ -84,113 +89,115 @@ export default function Editor({
             }
           }}
         >
-          <label className="wide">
-            Full name
-            <Input
-              name="name"
-              required
-              maxLength={140}
-              defaultValue={contact?.name}
-              autoComplete="off"
-            />
-          </label>
-          <label>
-            Company
-            <Input
-              name="company"
-              maxLength={160}
-              defaultValue={contact?.company}
-            />
-          </label>
-          <label>
-            Phone
-            <Input
-              name="phone"
-              maxLength={50}
-              type="tel"
-              defaultValue={contact?.phone}
-            />
-          </label>
-          <label className="wide">
-            Email
-            <Input
-              name="email"
-              maxLength={254}
-              type="email"
-              defaultValue={contact?.email}
-            />
-          </label>
-          <label>
-            Owner
-            <Input
-              name="owner"
-              maxLength={120}
-              defaultValue={contact?.owner ?? owners[0]}
-              list="owners"
-            />
-          </label>
-          <label>
-            Source
-            <Input
-              name="source"
-              maxLength={100}
-              defaultValue={contact?.source ?? "Website"}
-              list="sources"
-            />
-          </label>
-          <datalist id="owners">
-            {owners.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </datalist>
-          <datalist id="sources">
-            {sources.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </datalist>
-          <h3 className="wide">Opportunity</h3>
-          <label className="wide">
-            Deal name
-            <Input
-              name="title"
-              maxLength={200}
-              defaultValue={opp?.title}
-              placeholder="New opportunity"
-            />
-          </label>
-          <label>
-            Value (USD)
-            <Input
-              name="value"
-              type="number"
-              step="0.01"
-              min="0"
-              max="999999999.99"
-              defaultValue={opp?.value ?? 0}
-            />
-          </label>
-          <label>
-            Stage
-            <select name="stage" defaultValue={opp?.stageId}>
-              {data.stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
+          <fieldset className="crm-form" disabled={readOnly}>
+            <label className="wide">
+              Full name
+              <Input
+                name="name"
+                required
+                maxLength={140}
+                defaultValue={contact?.name}
+                autoComplete="off"
+              />
+            </label>
+            <label>
+              Company
+              <Input
+                name="company"
+                maxLength={160}
+                defaultValue={contact?.company}
+              />
+            </label>
+            <label>
+              Phone
+              <Input
+                name="phone"
+                maxLength={50}
+                type="tel"
+                defaultValue={contact?.phone}
+              />
+            </label>
+            <label className="wide">
+              Email
+              <Input
+                name="email"
+                maxLength={254}
+                type="email"
+                defaultValue={contact?.email}
+              />
+            </label>
+            <label>
+              Owner
+              <Input
+                name="owner"
+                maxLength={120}
+                defaultValue={contact?.owner ?? owners[0]}
+                list="owners"
+              />
+            </label>
+            <label>
+              Source
+              <Input
+                name="source"
+                maxLength={100}
+                defaultValue={contact?.source ?? "Website"}
+                list="sources"
+              />
+            </label>
+            <datalist id="owners">
+              {owners.map((n) => (
+                <option key={n}>{n}</option>
               ))}
-            </select>
-          </label>
-          <label className="wide">
-            Notes
-            <textarea
-              rows={3}
-              name="notes"
-              maxLength={4000}
-              defaultValue={contact?.notes}
-            />
-          </label>
-          <p className="wide">
-            Local demo. Use fictional contact information only.
-          </p>
+            </datalist>
+            <datalist id="sources">
+              {sources.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </datalist>
+            <h3 className="wide">Opportunity</h3>
+            <label className="wide">
+              Deal name
+              <Input
+                name="title"
+                maxLength={200}
+                defaultValue={opp?.title}
+                placeholder="New opportunity"
+              />
+            </label>
+            <label>
+              Value (USD)
+              <Input
+                name="value"
+                type="number"
+                step="0.01"
+                min="0"
+                max="999999999.99"
+                defaultValue={opp?.value ?? 0}
+              />
+            </label>
+            <label>
+              Stage
+              <select name="stage" defaultValue={opp?.stageId}>
+                {data.stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="wide">
+              Notes
+              <textarea
+                rows={3}
+                name="notes"
+                maxLength={4000}
+                defaultValue={contact?.notes}
+              />
+            </label>
+            <p className="wide">
+              Local demo. Use fictional contact information only.
+            </p>
+          </fieldset>
         </form>
       </Sheet.Body>
       <Sheet.Footer>
@@ -206,11 +213,13 @@ export default function Editor({
             variant="secondary"
             onClick={close}
           >
-            Cancel
+            {readOnly ? "Close" : "Cancel"}
           </Button>
-          <Button type="submit" form="contact-form" loading={saving}>
-            {contact ? "Save changes" : "Create contact"}
-          </Button>
+          {!readOnly && (
+            <Button type="submit" form="contact-form" loading={saving}>
+              {contact ? "Save changes" : "Create contact"}
+            </Button>
+          )}
         </div>
       </Sheet.Footer>
     </Sheet>

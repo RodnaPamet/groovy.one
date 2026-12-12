@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { registerOwner } from "./owner";
+import { digest, newToken } from "../../src/server/credentials";
 import { handleCrm } from "../../src/server/http";
 import { workspaceCrypto } from "../../src/server/protection";
 import { inWorkspace, openStore } from "../../src/server/store";
@@ -73,28 +75,78 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
     if (!store.db.closed) await store.close();
     await rm(dir, { recursive: true, force: true });
   });
-  const a = await store.execute("studio", "GET");
-  const b = await store.execute("harbor", "GET");
+  const token = await registerOwner(store, dir);
+  const a = await store.execute(token, "studio", "GET");
+  const b = await store.execute(token, "harbor", "GET");
   assert.equal(a.contacts.length, 20);
   assert.equal(b.contacts.length, 18);
   assert.equal(a.stages.length, 5);
   assert.ok(a.stages.every((s) => a.contacts.some((c) => c.opportunity.stageId === s.id)));
-  await assert.rejects(store.execute("unknown", "GET"), { code: "WORKSPACE_NOT_FOUND" });
+  await assert.rejects(store.execute(token, "unknown", "GET"), { status: 403, code: "ACCESS_DENIED" });
   const tables = await store.db.query<{ relname: string }>(`
     SELECT relname FROM pg_class WHERE relnamespace='crm'::regnamespace
     AND relkind='r' AND relrowsecurity AND relforcerowsecurity`);
   assert.deepEqual(tables.rows.map((r) => r.relname).sort(),
-    ["contact", "opportunity", "stage", "stage_change", "workspace"]);
+    ["contact", "integration", "integration_event", "opportunity", "stage", "stage_change", "workspace"]);
   const query = (id: string, sql: string, params: unknown[] = []) =>
-    inWorkspace(store.db, id, (tx) => tx.query(sql, params));
+    inWorkspace(store.db, token, id, (tx) => tx.query(sql, params));
   const role = await query("studio", "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
   assert.deepEqual(role.rows, [{ current_user: "app_user", rolsuper: false, rolbypassrls: false }]);
   for (const { relname } of tables.rows) {
     const sql = "SELECT DISTINCT workspace_id FROM crm." + relname;
     assert.deepEqual((await store.db.query(sql)).rows, []);
-    assert.deepEqual((await query("studio", sql)).rows, [{ workspace_id: "studio" }]);
-    assert.deepEqual((await query("harbor", sql)).rows, [{ workspace_id: "harbor" }]);
+    const empty = relname === "integration" || relname === "integration_event";
+    for (const workspace_id of ["studio", "harbor"]) {
+      assert.deepEqual((await query(workspace_id, sql)).rows, empty ? [] : [{ workspace_id }]);
+    }
   }
+  await t.test("the tenant setting alone or with a session but no actor cannot grant access", async () => {
+    await store.db.transaction(async (tx) => {
+      await tx.exec("SET LOCAL ROLE app_user");
+      await tx.query("SELECT set_config('app.tenant_id', 'studio', true)");
+      assert.deepEqual((await tx.query("SELECT * FROM crm.workspace")).rows, []);
+      await tx.query("SELECT set_config('app.session_hash', $1, true)", [digest(token)]);
+      assert.deepEqual((await tx.query("SELECT * FROM crm.contact")).rows, []);
+    });
+    await assert.rejects(query("studio", "SELECT * FROM iam.session"), { code: "42501" });
+    for (const [setting, incorrect] of [
+      ["app.actor_id", randomUUID()], ["app.session_hash", digest(newToken())],
+    ]) {
+      await inWorkspace(store.db, token, "studio", async (tx) => {
+        assert.equal((await tx.query("SELECT id FROM crm.contact")).rows.length, a.contacts.length);
+        await tx.query("SELECT set_config($1, $2, true)", [setting, incorrect]);
+        assert.deepEqual((await tx.query("SELECT id FROM crm.contact")).rows, []);
+        assert.equal((await tx.query("UPDATE crm.contact SET version=version+1")).affectedRows, 0);
+      });
+    }
+  });
+
+  await t.test("a client belonging to another agency stays hidden even after a valid workspace grant", async () => {
+    // Bootstrap a foreign client in this temporary database only. It has a
+    // real directory entry and CRM row, but no membership for our operator.
+    await store.db.transaction(async (tx) => {
+      await tx.exec(`
+        SET LOCAL ROLE NONE;
+        INSERT INTO iam.agency VALUES ('other', 'Other agency');
+        INSERT INTO crm.workspace VALUES ('foreign', 'Foreign client');
+        INSERT INTO iam.client VALUES ('foreign', 'other', 'Foreign client', 0);
+        INSERT INTO crm.stage VALUES ('foreign', 'new', 'New lead', 0);
+      `);
+    });
+    const denied = { status: 403, code: "ACCESS_DENIED" };
+    await assert.rejects(store.execute(token, "foreign", "GET"), denied);
+    await assert.rejects(store.execute(token, "foreign", "POST", { name: "Blocked" }), denied);
+    const portfolio = await store.execute(token, "studio", "GET");
+    assert.deepEqual(portfolio.workspaces.map((w) => w.id).sort(), ["harbor", "studio"]);
+    await inWorkspace(store.db, token, "studio", async (tx) => {
+      assert.deepEqual((await tx.query("SELECT workspace_id FROM crm.workspace")).rows, [{ workspace_id: "studio" }]);
+      await tx.query("SELECT set_config('app.tenant_id', 'foreign', true)");
+      assert.deepEqual((await tx.query("SELECT * FROM crm.workspace")).rows, []);
+      assert.deepEqual((await tx.query("SELECT * FROM crm.stage")).rows, []);
+    });
+    assert.equal((await store.db.query<{ current_user: string }>("SELECT current_user")).rows[0].current_user, "app_user");
+  });
+
   await assert.rejects(query("studio", "UPDATE crm.contact SET workspace_id='harbor' WHERE id=$1",
     [a.contacts[0].id]), { code: "42501" });
   assert.deepEqual((await store.db.query("SELECT * FROM crm.contact")).rows, []);
@@ -104,12 +156,12 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
     "INSERT INTO crm.stage_change (workspace_id,opportunity_id,version,to_stage) VALUES ('harbor',$1,1,'won')",
     [a.contacts[0].opportunity.id]), { code: "23503" });
   await assert.rejects(query("studio", "DELETE FROM crm.stage_change"), { code: "42501" });
-  await assert.rejects(store.execute("harbor", "PATCH", {
+  await assert.rejects(store.execute(token, "harbor", "PATCH", {
     id: a.contacts[0].id, version: 1, stageId: "won",
   }), { code: "CONTACT_NOT_FOUND" });
 
   const elena = { name: "Elena Price", email: "elena@example.test", notes: "Budget approved", value: 199.99 };
-  const created = await store.execute("studio", "POST", elena);
+  const created = await store.execute(token, "studio", "POST", elena);
   const contact = created.contacts[0];
   assert.equal(contact.name, elena.name);
   assert.equal(contact.opportunity.value, elena.value);
@@ -118,14 +170,14 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
   const privateFields = raw.rows[0] as { name_enc: Uint8Array; notes_enc: Uint8Array };
   assert.equal(Buffer.from(privateFields.name_enc).includes(elena.name), false);
   assert.equal(Buffer.from(privateFields.notes_enc).includes(elena.notes), false);
-  await assert.rejects(store.execute("studio", "POST", { ...elena, email: "  ELENA@EXAMPLE.TEST " }),
+  await assert.rejects(store.execute(token, "studio", "POST", { ...elena, email: "  ELENA@EXAMPLE.TEST " }),
     { code: "DUPLICATE_EMAIL" });
-  assert.equal((await store.execute("harbor", "POST", elena)).contacts.length, 19);
+  assert.equal((await store.execute(token, "harbor", "POST", elena)).contacts.length, 19);
   const edits = await Promise.allSettled(["qualified", "won"].map((stageId) =>
-    store.execute("studio", "PATCH", { id: contact.id, version: 1, stageId, company: "Arbor Gallery" })));
+    store.execute(token, "studio", "PATCH", { id: contact.id, version: 1, stageId, company: "Arbor Gallery" })));
   assert.equal(edits.filter((e) => e.status === "fulfilled").length, 1);
   assert.equal(edits.filter((e) => e.status === "rejected" && e.reason.code === "VERSION_CONFLICT").length, 1);
-  const edited = (await store.execute("studio", "GET")).contacts[0];
+  const edited = (await store.execute(token, "studio", "GET")).contacts[0];
   assert.equal(edited.version, 2);
   assert.equal(edited.company, "Arbor Gallery");
   assert.equal(edited.notes, elena.notes);
@@ -144,14 +196,14 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
   await assert.rejects(openStore(dir), /Restore the demo master.key/);
   await rename(join(dir, "held.key"), join(dir, "master.key"));
   store = await openStore(dir);
-  assert.deepEqual((await store.execute("studio", "GET")).contacts[0], edited);
-  assert.equal((await store.execute("studio", "GET")).contacts.length, 21);
+  assert.deepEqual((await store.execute(token, "studio", "GET")).contacts[0], edited);
+  assert.equal((await store.execute(token, "studio", "GET")).contacts.length, 21);
 
   await t.test("the HTTP boundary requires the expected origin and workspace on writes", async () => {
     const origin = process.env.GROOVY_DEMO_ORIGIN || "http://127.0.0.1:3000";
     const request = (method: string, query: string, value?: string, headers: HeadersInit = {}) =>
       handleCrm(new Request(origin + "/api/crm" + query, {
-        method, body: value, headers: { "content-type": "application/json", ...headers },
+        method, body: value, headers: { "content-type": "application/json", cookie: "groovy_session=" + token, ...headers },
       }), async () => store);
     const q = "?workspace=studio";
     const json = JSON.stringify({ name: "Kim" });
@@ -163,7 +215,8 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
     assert.equal((await request("POST", q, "bad json", { origin })).status, 400);
     assert.equal((await request("POST", q, json, { origin, "content-type": "text/plain" })).status, 415);
     assert.equal((await request("POST", q, "x".repeat(32769), { origin })).status, 413);
-    assert.equal((await request("GET", "?workspace=invalid")).status, 404);
+    assert.equal((await request("GET", "?workspace=invalid")).status, 403);
+    assert.equal((await request("GET", "?workspace=!")).status, 404);
     const home = await request("GET", "");
     assert.equal(home.status, 200);
     assert.equal(home.headers.get("cache-control"), "private, no-store");

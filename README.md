@@ -1,8 +1,8 @@
 # groovy.one
 
-An agency CRM for managing sales and creative work across client accounts. The first build runs locally with two sample workspaces and 38 fictional contacts.
+An agency CRM for managing sales and creative work across client accounts. The prototype runs locally with two sample workspaces and 38 fictional contacts.
 
-**Use fictional data only.** This prototype has no login. Anyone who can reach the app can operate both demo workspaces. Keep it on your own machine.
+**Use fictional data only.** The local prototype includes sign-in and workspace grants. Keep the server on loopback. It still uses a local encryption key and has no account recovery service.
 
 [Roadmap](docs/agency-crm/ROADMAP.md) · [80 implementation prompts](docs/agency-crm/backlog.csv) · [Inflect UI inventory](docs/inflect/) · [Mobile screenshot](docs/screens/phone.png)
 
@@ -14,10 +14,30 @@ Use Node.js 24 and npm. Run these commands from the repository root.
 
 ```sh
 npm ci --ignore-scripts
+npm run setup
 npm run dev
 ```
 
-Open [127.0.0.1:3000](http://127.0.0.1:3000). Initial startup creates the embedded PostgreSQL database and seeds it with examples. The app uses locally packaged fonts. No external database, login, API key or paid account is required.
+On the first run, copy the private setup code from the terminal. Open [127.0.0.1:3000](http://127.0.0.1:3000) and choose **Use a setup or invitation code** on the [sign-in screen](docs/screens/signin.png). Enter the code within 30 minutes. Choose a fictional email and a unique password, then add the displayed key to an authenticator app as a time-based account with six digits and a 30-second period. Enter its current code to finish creating the owner.
+
+On later runs use `npm run dev` and sign in. Each authenticator code works once. Running setup again replaces an unused setup code. It cannot reset an existing owner's password or authenticator. Keep the authenticator available.
+
+### Manage clients and teammates
+
+Open [Clients](docs/screens/clients.png) to search your authorized workspaces. Switching clients updates the URL and clears the previous client’s transient state. The initial owner has explicit grants in both examples.
+
+In [Team](docs/screens/team.png), invite a fictional email as a viewer or editor. For a new account, copy the 24-hour code and redeem it in another browser profile or private window. No email is sent. Inviting an existing local account gives it immediate access. Select **Manage** to change a role, revoke a grant or restore it. Access is checked on every protected request.
+
+| Action within a granted workspace | Viewer | Editor | Admin |
+|---|:---:|:---:|:---:|
+| Open contacts, notes, deals and the dashboard | Yes | Yes | Yes |
+| Create or edit contacts and move deals | — | Yes | Yes |
+| Use Creative Studio simulations | — | Yes | Yes |
+| Manage the team and provider settings | — | — | Yes |
+
+Open [Integrations](docs/screens/integrations.png) as the owner to set up a simulated Higgsfield account or Scenario project. The app generates dummy credentials. Test the local binding, rotate the sample keys, pause, resume or disconnect, then review its activity. Real provider credentials are unsupported. Studio simulations run independently of these settings.
+
+### Explore the sales workflow
 
 1. Choose **Forma Studio** or **Harbor Dental** in the top bar. Switch the overview between deal counts and amounts, then select a stage to see its contacts.
 2. **Add contact** creates a person and one opportunity. Edit the person, filter by stage or use Ctrl/⌘ K to find a record. Reload to verify saved changes.
@@ -28,11 +48,11 @@ The Creative Studio illustration is a local preview. Sample prices are illustrat
 
 ## Data boundary
 
-- Next.js serves the app and the [CRM API](src/app/api/crm/route.ts). The default server binds to loopback. Local origin checks protect writes. The workspace selector uses a fixed demo allowlist. Production requires authenticated agency membership and permission checks.
+- Next.js serves the app and the [CRM API](src/app/api/crm/route.ts). The server checks the origin of writes and uses opaque eight-hour HttpOnly sessions. The [access implementation notes](docs/verification/P01.md) describe the permission checks, upgrade procedure and remaining production requirements.
 - [PGlite](https://pglite.dev/) persists PostgreSQL data in `.data/pgdata`. Use a single server process per directory. Set `GROOVY_DATA_DIR` to a separate empty directory for a fresh demo. Keep it outside any public directory.
-- The [schema](db/001-crm.sql) enforces row-level security on five tables. Each request runs under `app_user` with a transaction-local `app.tenant_id`. Composite keys prevent cross-workspace references. Version checks reject stale edits and stage changes are recorded in the same transaction.
+- [CRM](db/001-crm.sql), [identity](db/002-access.sql) and [integration](db/003-integrations.sql) migrations run automatically. Seven client data tables enforce row-level security under `app_user`. The transaction binds the workspace, user, session and request. A separate restricted role handles identity data. Composite keys prevent cross-workspace references. Version checks reject stale edits and stage changes are recorded in the same transaction.
 - [Field encryption](src/server/protection.ts) uses AES-256-GCM for contact text and deal titles. It binds ciphertext to a workspace, row and field. A separate HMAC key supports duplicate email checks within a workspace. Stages, amounts and relational metadata remain queryable. The local master key is stored beside the database in `.data/master.key`. Keep both private. Losing that key makes the encrypted fields unreadable.
-- Production work includes a separate privileged migration role, managed key storage and rotation, restore drills, a connection registry, provider grants, budget reservations, durable jobs and protected media storage. See [data protection](docs/agency-crm/data-protection.md) and [video delivery](docs/agency-crm/video.md).
+- Production work includes a separate privileged migration role, managed key storage and rotation, restore drills, managed identity and recovery, live provider grants, budget reservations, durable jobs and protected media storage. See [data protection](docs/agency-crm/data-protection.md) and [video delivery](docs/agency-crm/video.md).
 
 ## Verify a change
 

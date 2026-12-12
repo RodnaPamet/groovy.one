@@ -5,28 +5,34 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const baseURL = "http://127.0.0.1:3219";
+// The runner and Playwright workers each evaluate this config. Keep their
+// database and cookie paths stable for this run, even if a worker restarts.
+const runId = (process.env.GROOVY_E2E_ID ||= randomUUID());
+const directory = join(tmpdir(), "groovy-e2e-" + runId);
 const executablePath =
   process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
   (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  globalSetup: "./tests/e2e/setup.ts",
   timeout: 55_000,
   expect: { timeout: 15_000 },
   workers: 1,
   use: {
     baseURL,
+    storageState: join(directory, "session.json"),
     launchOptions: { executablePath },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
   webServer: {
     command: "npm run start -- --port 3219",
-    url: baseURL + "/api/crm",
+    url: baseURL,
     timeout: 90_000,
     reuseExistingServer: false,
     env: {
-      GROOVY_DATA_DIR: join(tmpdir(), "groovy-e2e-" + randomUUID()),
+      GROOVY_DATA_DIR: directory,
       GROOVY_DEMO_ORIGIN: baseURL,
       NEXT_TELEMETRY_DISABLED: "1",
     },

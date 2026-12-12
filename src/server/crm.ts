@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "@electric-sql/pglite";
-import { stages, workspaces } from "./fixtures";
+import { stages } from "./fixtures";
 import { type WorkspaceCrypto } from "./protection";
 import { CrmError } from "./validation";
 import type { Contact, ContactInput, ContactUpdate, CrmData, Stage } from "./types";
@@ -50,7 +50,7 @@ const selectContact = `
   WHERE c.workspace_id = $1`;
 
 export function crmRepository(tx: Transaction, workspaceId: string, crypto: WorkspaceCrypto) {
-  async function snapshot(): Promise<CrmData> {
+  async function snapshot(workspaces: CrmData["workspaces"]): Promise<CrmData> {
     const { rows: stages } = await tx.query<Stage>(
       "SELECT id, name FROM crm.stage WHERE workspace_id = $1 ORDER BY position",
       [workspaceId],

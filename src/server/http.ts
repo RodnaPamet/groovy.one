@@ -1,32 +1,39 @@
-import { workspaces } from "./fixtures";
 import { type CrmStore, demoStore } from "./store";
 import { CrmError, requireWorkspace } from "./validation";
 
 const maxBytes = 32 * 1024;
 
-function checkAccess(request: Request) {
+function checkAccess(request: Request, area: Area) {
   const url = new URL(request.url);
   const host = request.headers.get("host") || url.host;
   const expected = process.env.GROOVY_DEMO_ORIGIN;
   const protocol = expected ? new URL(expected).protocol : url.protocol;
   const origin = protocol + "//" + host;
-  const allowed = expected ? origin === expected :
-    /^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(host);
+  const allowed = expected
+    ? origin === expected
+    : /^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(host);
   const supplied = request.headers.get("origin");
-  if (!allowed || (request.method !== "GET" && !supplied) || (supplied && supplied !== origin)) {
+  if (
+    !allowed ||
+    (request.method !== "GET" && !supplied) ||
+    (supplied && supplied !== origin)
+  ) {
     throw new CrmError(403, "ACCESS_DENIED", "Use the local demo origin.");
   }
   const ids = url.searchParams.getAll("workspace");
-  if (ids.length > 1 || (!ids.length && request.method !== "GET")) {
+  if (area === "session") return { origin, workspace: "" };
+  const optional = area === "crm" && request.method === "GET";
+  if (ids.length > 1 || (!ids.length && !optional))
     throw new CrmError(400, "INVALID_WORKSPACE", "Select one workspace.");
-  }
-  const workspace = ids[0] ?? workspaces[0].id;
-  requireWorkspace(workspace);
-  return workspace;
+  if (ids.length) requireWorkspace(ids[0]);
+  return { origin, workspace: ids[0] ?? "" };
 }
 
 async function readJson(request: Request): Promise<unknown> {
-  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+  if (
+    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+    "application/json"
+  ) {
     throw new CrmError(415, "INVALID_MEDIA_TYPE", "Use application/json.");
   }
   const reader = request.body?.getReader();
@@ -39,36 +46,80 @@ async function readJson(request: Request): Promise<unknown> {
       size += value.byteLength;
       if (size > maxBytes) {
         await reader.cancel();
-        throw new CrmError(413, "BODY_TOO_LARGE", "The request exceeds 32 KiB.");
+        throw new CrmError(
+          413,
+          "BODY_TOO_LARGE",
+          "The request exceeds 32 KiB.",
+        );
       }
       chunks.push(value);
     }
   }
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+    return JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+    );
   } catch {
     throw new CrmError(400, "INVALID_JSON", "Enter a valid JSON object.");
   }
 }
 
 function json(data: unknown, status: number) {
-  return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+  return Response.json(data, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
 }
 
-export async function handleCrm(request: Request, getStore: () => Promise<CrmStore> = demoStore) {
+type Area = "crm" | "session" | "team" | "integrations";
+export async function handleCrm(
+  request: Request,
+  getStore: () => Promise<CrmStore> = demoStore,
+  area: Area = "crm",
+) {
   try {
     const method = request.method;
-    if (method !== "GET" && method !== "POST" && method !== "PATCH") {
+    if (
+      method !== "GET" &&
+      method !== "POST" &&
+      !(area === "crm" && method === "PATCH")
+    ) {
       throw new CrmError(405, "METHOD_NOT_ALLOWED", "Unsupported method.");
     }
-    const workspace = checkAccess(request);
+    const { workspace, origin } = checkAccess(request, area);
+    const token =
+      request.headers
+        .get("cookie")
+        ?.match(/(?:^|;\s*)groovy_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1] ??
+      "";
     const body = method === "GET" ? undefined : await readJson(request);
     const store = await getStore();
-    const snapshot = await store.execute(workspace, method, body);
+    if (area === "session") {
+      const result = await store.session(token, body);
+      const response = json(result.data, 200);
+      if (result.token !== undefined) {
+        const secure = origin.startsWith("https://") ? "; Secure" : "";
+        response.headers.set(
+          "Set-Cookie",
+          `groovy_session=${result.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${result.token ? 28800 : 0}${secure}`,
+        );
+      }
+      return response;
+    }
+    if (area !== "crm")
+      return json(await store.manage(token, workspace, area, body), 200);
+    const snapshot = await store.execute(token, workspace, method, body);
     return json(snapshot, method === "POST" ? 201 : 200);
   } catch (error) {
-    if (error instanceof CrmError) return json({ error: error.message, code: error.code }, error.status);
+    if (error instanceof CrmError)
+      return json({ error: error.message, code: error.code }, error.status);
     // Never return database internals, encrypted payloads or submitted data.
-    return json({ error: "Could not access the local CRM database.", code: "DATA_UNAVAILABLE" }, 500);
+    return json(
+      {
+        error: "Could not access the local CRM database.",
+        code: "DATA_UNAVAILABLE",
+      },
+      500,
+    );
   }
 }

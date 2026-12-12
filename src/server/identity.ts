@@ -1,0 +1,318 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { PGlite, Transaction } from "@electric-sql/pglite";
+import { z } from "zod";
+import {
+  checkPassword,
+  digest,
+  hashPassword,
+  newSecret,
+  newToken,
+  verifyTotp,
+} from "./credentials";
+import type { WorkspaceCrypto } from "./protection";
+import type { Session, Workspace } from "./types";
+import { CrmError } from "./validation";
+
+const code = z.string().min(1).max(128);
+const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
+const fields = { email, password: z.string(), otp: z.string().optional() };
+const commands = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("prepare"), code }),
+  z.strictObject({ action: z.literal("register"), code, ...fields }),
+  z.strictObject({ action: z.literal("login"), ...fields }),
+  z.strictObject({ action: z.literal("logout") }),
+]);
+type Command = z.infer<typeof commands>;
+type Auth = Extract<Command, { action: "login" | "register" }>;
+type Account = {
+  id: string;
+  email_enc: Uint8Array;
+  pass_hash: string;
+  totp_enc: Uint8Array | null;
+  last_step: number;
+};
+
+export async function principal(
+  tx: Transaction,
+  token: string,
+): Promise<{ id: string; email_enc: Uint8Array; workspaces: Workspace[] }> {
+  const hash = digest(token);
+  await tx.exec("SET LOCAL ROLE access_user");
+  const {
+    rows: [account],
+  } = await tx.query<Pick<Account, "id" | "email_enc">>(
+    "SELECT id,email_enc FROM iam.account a JOIN iam.session s ON a.id=s.user_id WHERE token_hash=$1 AND expires_at>now() AND NOT a.disabled",
+    [hash],
+  );
+  if (!account)
+    throw new CrmError(
+      401,
+      "UNAUTHENTICATED",
+      "Sign in to open your workspace.",
+    );
+  const { rows: workspaces } = await tx.query<Workspace>(
+    `SELECT m.workspace_id AS id, c.name, m.role, a.name AS agency
+       FROM iam.membership m JOIN iam.client c USING(workspace_id)
+       JOIN iam.agency a ON a.id=c.agency_id JOIN iam.account u ON u.id=m.user_id
+      WHERE m.user_id=$1 AND NOT m.revoked AND (m.role<>'admin' OR u.totp_enc IS NOT NULL)
+      ORDER BY c.position,c.workspace_id`,
+    [account.id],
+  );
+  await tx.query(
+    "SELECT set_config('app.actor_id',$1,true),set_config('app.session_hash',$2,true)",
+    [account.id, hash],
+  );
+  return { ...account, workspaces };
+}
+
+async function profile(
+  tx: Transaction,
+  crypto: WorkspaceCrypto,
+  token: string,
+): Promise<Session> {
+  const { id, email_enc, workspaces } = await principal(tx, token);
+  return { id, email: crypto.open(id, "account.email", email_enc), workspaces };
+}
+
+function invalidCode(): never {
+  throw new CrmError(
+    400,
+    "INVALID_CODE",
+    "This code is invalid, expired or already used.",
+  );
+}
+
+// Read the operator-created file on every attempt. Issuing a replacement
+// code invalidates the previous one even while the web server is running.
+async function setupMatches(directory: string, hash: string) {
+  const raw = await readFile(join(directory, "setup.json"), "utf8").catch(
+    () => "null",
+  );
+  const record = JSON.parse(raw);
+  return record?.expiresAt > Date.now() && record.hash === hash;
+}
+
+async function enrollment(
+  tx: Transaction,
+  crypto: WorkspaceCrypto,
+  directory: string,
+  token: string,
+  prepare: boolean,
+) {
+  const hash = digest(token);
+  const {
+    rows: [invitation],
+  } = await tx.query<{ id: string; email_enc: Uint8Array }>(
+    `SELECT id,email_enc FROM iam.membership WHERE invite_hash=$1 AND user_id IS NULL
+      AND NOT revoked AND expires_at>now() FOR UPDATE`,
+    [hash],
+  );
+  if (invitation)
+    return {
+      email: crypto.open(
+        invitation.id,
+        "membership.email",
+        invitation.email_enc,
+      ),
+      secret: null,
+    };
+  if (
+    (await tx.query("SELECT 1 FROM iam.account LIMIT 1")).rows.length ||
+    !(await setupMatches(directory, hash))
+  )
+    invalidCode();
+  if (prepare) {
+    await tx.query(
+      "INSERT INTO iam.enrollment VALUES ($1,$2) ON CONFLICT DO NOTHING",
+      [hash, crypto.seal(hash, "setup.totp", newSecret())],
+    );
+  }
+  const {
+    rows: [pending],
+  } = await tx.query<{ secret_enc: Uint8Array }>(
+    "SELECT secret_enc FROM iam.enrollment WHERE hash=$1 FOR UPDATE",
+    [hash],
+  );
+  if (!pending) invalidCode();
+  return {
+    email: null,
+    secret: crypto.open(hash, "setup.totp", pending.secret_enc),
+  };
+}
+
+async function authenticate(
+  tx: Transaction,
+  crypto: WorkspaceCrypto,
+  directory: string,
+  input: Auth,
+) {
+  const index = crypto.emailIndex(input.email);
+  const {
+    rows: [account],
+  } = await tx.query<Account>(
+    "SELECT * FROM iam.account WHERE email_index=$1 AND NOT disabled FOR UPDATE",
+    [index],
+  );
+  if (input.action === "login") {
+    if (!(await checkPassword(input.password, account?.pass_hash)))
+      throw new CrmError(401, "INVALID_LOGIN", "Check the email and password.");
+    if (account.totp_enc) {
+      const secret = crypto.open(account.id, "account.totp", account.totp_enc);
+      const step = verifyTotp(
+        secret,
+        input.otp ?? "",
+        Number(account.last_step),
+      );
+      await tx.query(
+        "UPDATE iam.account SET last_step=$2 WHERE id=$1 AND last_step<$2",
+        [account.id, step],
+      );
+    }
+    return account.id;
+  }
+  const pending = await enrollment(tx, crypto, directory, input.code, false);
+  if (account || (pending.email && pending.email !== input.email))
+    invalidCode();
+  const id = randomUUID();
+  const secret = pending.secret;
+  const step = secret ? verifyTotp(secret, input.otp ?? "", -1) : -1;
+  await tx.query(
+    `INSERT INTO iam.account(id,email_index,email_enc,pass_hash,totp_enc,last_step)
+                  VALUES ($1,$2,$3,$4,$5,$6)`,
+    [
+      id,
+      index,
+      crypto.seal(id, "account.email", input.email),
+      await hashPassword(input.password),
+      secret ? crypto.seal(id, "account.totp", secret) : null,
+      step,
+    ],
+  );
+  if (secret) {
+    await tx.exec("DELETE FROM iam.enrollment");
+    await tx.query("INSERT INTO iam.agency_member VALUES ('primary',$1)", [id]);
+    const { rows } = await tx.query<{ workspace_id: string }>(
+      "SELECT workspace_id FROM iam.client WHERE agency_id='primary'",
+    );
+    for (const { workspace_id } of rows) {
+      const grant = randomUUID();
+      await tx.query(
+        `INSERT INTO iam.membership(id,workspace_id,user_id,email_enc,email_index,role,created_by)
+        VALUES ($1,$2,$3,$4,$5,'admin',$3)`,
+        [
+          grant,
+          workspace_id,
+          id,
+          crypto.seal(grant, "membership.email", input.email),
+          index,
+        ],
+      );
+    }
+  } else {
+    await tx.query(
+      "UPDATE iam.membership SET user_id=$1,invite_hash=NULL,expires_at=NULL WHERE invite_hash=$2",
+      [id, digest(input.code)],
+    );
+  }
+  return id;
+}
+
+export async function audit(
+  tx: Transaction,
+  requestId: string,
+  action: string,
+  result: string,
+  actor?: string,
+  workspace?: string,
+) {
+  await tx.exec("SET LOCAL ROLE access_user");
+  await tx.query(
+    "INSERT INTO iam.audit(request_id,actor_id,workspace_id,action,result) VALUES ($1,$2,$3,$4,$5)",
+    [requestId, actor, workspace, action, result],
+  );
+}
+
+// Reserve attempts in a separate transaction so failed logins and rollbacks
+// cannot reset their own counter. The database only stores keyed email digests.
+async function throttle(db: PGlite, bucket: string) {
+  const attempts = await db.transaction(async (tx) => {
+    await tx.exec(
+      "SET LOCAL ROLE access_user; DELETE FROM iam.throttle WHERE until_at<=now()",
+    );
+    const {
+      rows: [result],
+    } = await tx.query<{ attempts: number }>(
+      `
+      INSERT INTO iam.throttle VALUES ($1,1,now()+interval '15 minutes')
+      ON CONFLICT(bucket) DO UPDATE SET attempts=iam.throttle.attempts+1 RETURNING attempts`,
+      [bucket],
+    );
+    return result.attempts;
+  });
+  if (attempts > 8)
+    throw new CrmError(
+      429,
+      "RATE_LIMITED",
+      "Too many attempts. Try again in 15 minutes.",
+    );
+}
+
+export async function sessionRequest(
+  db: PGlite,
+  crypto: WorkspaceCrypto,
+  directory: string,
+  token: string,
+  body?: unknown,
+): Promise<{ data: unknown; token?: string }> {
+  if (body === undefined)
+    return db.transaction(async (tx) => ({
+      data: await profile(tx, crypto, token),
+    }));
+  const parsed = commands.safeParse(body);
+  if (!parsed.success)
+    throw new CrmError(400, "INVALID_INPUT", "Check the account details.");
+  const input = parsed.data;
+  const requestId = randomUUID();
+  const action = "account." + input.action;
+  const bucket =
+    "email" in input ? crypto.emailIndex(input.email)!.toString("hex") : "";
+  try {
+    if (bucket) await throttle(db, bucket);
+    return await db.transaction(async (tx) => {
+      await tx.exec("SET LOCAL ROLE access_user");
+      if (input.action === "logout") {
+        const {
+          rows: [session],
+        } = await tx.query<{ user_id: string }>(
+          "DELETE FROM iam.session WHERE token_hash=$1 RETURNING user_id",
+          [digest(token)],
+        );
+        await audit(tx, requestId, action, "ok", session?.user_id);
+        return { data: {}, token: "" };
+      }
+      if (input.action === "prepare")
+        return {
+          data: await enrollment(tx, crypto, directory, input.code, true),
+        };
+      const id = await authenticate(tx, crypto, directory, input);
+      const next = newToken();
+      await tx.query("DELETE FROM iam.throttle WHERE bucket=$1", [bucket]);
+      await tx.query(
+        "DELETE FROM iam.session WHERE token_hash=$1 OR expires_at<=now()",
+        [digest(token)],
+      );
+      await tx.query(
+        "INSERT INTO iam.session(token_hash,user_id) VALUES ($1,$2)",
+        [digest(next), id],
+      );
+      await audit(tx, requestId, action, "ok", id);
+      return { data: await profile(tx, crypto, next), token: next };
+    });
+  } catch (error) {
+    if (error instanceof CrmError)
+      await db.transaction((tx) => audit(tx, requestId, action, error.code));
+    throw error;
+  }
+}

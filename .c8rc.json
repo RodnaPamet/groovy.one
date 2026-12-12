@@ -4,8 +4,8 @@
   "exclude": ["src/server/types.ts"],
   "reporter": ["text", "json-summary"],
   "check-coverage": true,
-  "lines": 99.39,
-  "statements": 99.39,
-  "branches": 93.24,
+  "lines": 100,
+  "statements": 100,
+  "branches": 95.17,
   "functions": 100
 }
