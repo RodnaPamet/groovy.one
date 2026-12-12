@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Transaction } from "@electric-sql/pglite";
+import type { Transaction } from "./types";
 import { z } from "zod";
 import type { WorkspaceCrypto } from "./protection";
 import { CrmError } from "./validation";

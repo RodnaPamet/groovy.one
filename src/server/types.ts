@@ -45,3 +45,13 @@ export type StaffRoster = {
   staff: StaffMember[];
   code?: string;
 };
+
+export interface Transaction {
+  query<T = Record<string, unknown>>(sql: string, values?: unknown[]): Promise<{ rows: T[]; affectedRows?: number }>;
+  exec(sql: string): Promise<unknown>;
+}
+export interface Database extends Transaction {
+  transaction<T>(use: (tx: Transaction) => Promise<T>): Promise<T>;
+  close(): Promise<void>;
+  readonly closed: boolean;
+}

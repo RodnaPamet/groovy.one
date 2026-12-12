@@ -2,7 +2,7 @@
 
 An agency CRM for managing sales and creative work across client accounts. Start with a blank workspace or choose two sample clients with 38 fictional contacts.
 
-**Use fictional data only.** The local prototype includes sign-in and workspace grants. Keep the server on loopback. It runs on one embedded database process and has no account recovery service.
+**Use fictional data only.** The local prototype includes sign-in and workspace grants. Keep the server on loopback. It defaults to an embedded database, supports [pooled PostgreSQL](docs/verification/postgres.md) and has no account recovery service.
 
 [Roadmap](docs/agency-crm/ROADMAP.md) · [80 implementation prompts](docs/agency-crm/backlog.csv) · [Inflect UI inventory](docs/inflect/) · [Mobile screenshot](docs/screens/phone.png)
 
@@ -56,13 +56,13 @@ The Creative Studio illustration is a local preview. Sample prices are illustrat
 
 - Next.js serves the app and the [CRM API](src/app/api/crm/route.ts). The server checks the origin of writes and uses opaque eight-hour HttpOnly sessions. The [access implementation notes](docs/verification/P01.md) describe the permission checks, upgrade procedure and remaining production requirements.
 - [PGlite](https://pglite.dev/) persists PostgreSQL data in `.data/pgdata`. Use a single server process per directory. Set `GROOVY_DATA_DIR` to a separate empty directory for a fresh demo. Keep it outside any public directory.
-- [CRM](db/001-crm.sql), [identity](db/002-access.sql), [integration](db/003-integrations.sql), [portfolio](db/004-portfolio.sql) and [staff](db/005-staff.sql) migrations run automatically. Seven client data tables enforce row-level security under `app_user`. The transaction binds the workspace, user, session and request. A separate restricted role handles identity data. Composite keys prevent cross-workspace references. Version checks reject stale edits and stage changes are recorded in the same transaction.
+- [CRM](db/001-crm.sql), [identity](db/002-access.sql), [integration](db/003-integrations.sql), [portfolio](db/004-portfolio.sql), [staff](db/005-staff.sql) and [pool](db/006-pools.sql) migrations run automatically in the embedded demo. Seven client data tables enforce row-level security under `app_user`. The transaction binds the workspace, user, session and request. A separate restricted role handles identity data. Composite keys prevent cross-workspace references. Version checks reject stale edits and stage changes are recorded in the same transaction.
 - [Field encryption](src/server/protection.ts) uses AES-256-GCM for contact text and deal titles. It binds ciphertext to a workspace, row and field. A separate HMAC key supports duplicate email checks within a workspace. Stages, amounts and relational metadata remain queryable. By default the local master key is stored beside the database in `.data/master.key`. To store the key separately, configure [`GROOVY_MASTER_KEY_FILE`](docs/verification/agency-onboarding.md#key-storage-and-recovery) before startup. Keep both private. Losing that key makes the encrypted fields unreadable.
-- Production work includes a separate privileged migration role, managed key storage and rotation, restore drills, managed identity and recovery, live provider grants, budget reservations, durable jobs and protected media storage. See [data protection](docs/agency-crm/data-protection.md) and [video delivery](docs/agency-crm/video.md).
+- Production work includes managed key storage and rotation, restore drills, managed identity and recovery, live provider grants, budget reservations, durable jobs and protected media storage. See [data protection](docs/agency-crm/data-protection.md) and [video delivery](docs/agency-crm/video.md).
 
 ## Verify a change
 
-Install the application dependencies as above. Install the lab dependencies separately. The browser suite uses `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, then `/usr/bin/chromium` if available, then Playwright's installed Chromium.
+Set up a fresh disposable [PostgreSQL test service](docs/verification/postgres.md#controls-and-repeatable-tests) and export `GROOVY_TEST_POSTGRES`. Install the application dependencies as above. Install the lab dependencies separately. The browser suite uses `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`, then `/usr/bin/chromium` if available, then Playwright's installed Chromium.
 
 ```sh
 npm --prefix tools/contract-lab ci --ignore-scripts

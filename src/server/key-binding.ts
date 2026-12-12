@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import type { Transaction } from "@electric-sql/pglite";
+import type { Transaction } from "./types";
 import { workspaceCrypto } from "./protection";
 
 type Binding = { salt: Uint8Array; verifier: Uint8Array };
@@ -57,9 +57,14 @@ async function checkLegacy(tx: Transaction, key: Buffer) {
 
 // Bootstrap-only operation, before switching to app_user. Serializing the first
 // binding prevents a second startup from accepting another key for an empty DB.
-export async function verifyKey(tx: Transaction, key: Buffer): Promise<void> {
+export async function verifyKey(
+  tx: Transaction,
+  key: Buffer,
+  readonly = false,
+): Promise<void> {
   if (key.length !== 32) mismatch();
-  await tx.exec("LOCK TABLE iam.key_binding IN SHARE ROW EXCLUSIVE MODE");
+  if (!readonly)
+    await tx.exec("LOCK TABLE iam.key_binding IN SHARE ROW EXCLUSIVE MODE");
   const {
     rows: [binding],
   } = await tx.query<Binding>(
@@ -76,6 +81,7 @@ export async function verifyKey(tx: Transaction, key: Buffer): Promise<void> {
     return;
   }
 
+  if (readonly) mismatch();
   await checkLegacy(tx, key);
   const salt = randomBytes(32);
   await tx.query(

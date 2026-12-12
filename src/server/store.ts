@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { PGlite, type Transaction } from "@electric-sql/pglite";
-import { audit, principal, profile, sessionRequest } from "./identity";
+import { PGlite } from "@electric-sql/pglite";
+import type { Database, Transaction } from "./types";
+import { postgres, checkLogin } from "./postgres";
+import { digest } from "./credentials";
+import { audit, profile, sessionRequest } from "./identity";
 import { staffRequest } from "./staff";
 import { team } from "./team";
 import { integrations } from "./integrations";
@@ -14,7 +17,7 @@ import { verifyKey } from "./key-binding";
 import { workspaceCrypto } from "./protection";
 import { CrmError, requireWorkspace, validateContact } from "./validation";
 
-async function bootstrap(db: PGlite, key: Buffer) {
+export async function bootstrap(db: Database, key: Buffer) {
   // Each migration runs atomically on both fresh and existing databases.
   for (const [table, file] of [
     ["crm.workspace", "001-crm.sql"],
@@ -22,9 +25,12 @@ async function bootstrap(db: PGlite, key: Buffer) {
     ["crm.integration", "003-integrations.sql"],
     ["iam.agency_owner", "004-portfolio.sql"],
     ["iam.staff", "005-staff.sql"],
+    ["crm.session_scope(text)", "006-pools.sql"],
   ]) {
     const check = await db.query<{ pending: boolean }>(
-      "SELECT to_regclass($1) IS NULL AS pending",
+      table.includes("(")
+        ? "SELECT to_regprocedure($1) IS NULL AS pending"
+        : "SELECT to_regclass($1) IS NULL AS pending",
       [table],
     );
     if (check.rows[0].pending) {
@@ -41,18 +47,31 @@ type Scope = { id: string; actor: string; workspaces: Workspace[] };
 type Access = Workspace["role"];
 
 export async function inWorkspace<T>(
-  db: PGlite,
+  db: Database,
   token: string,
   requested: string,
   use: (tx: Transaction, scope: Scope) => Promise<T>,
   required: Access = "viewer",
   action = "crm.read",
+  identityDb: Database = db,
 ) {
   const requestId = randomUUID();
   let actor: string | undefined;
   try {
     return await db.transaction(async (tx) => {
-      const user = await principal(tx, token);
+      await tx.exec("SET LOCAL ROLE app_user");
+      const {
+        rows: [user],
+      } = await tx.query<{ id: string; workspaces: Workspace[] }>(
+        "SELECT actor AS id,workspaces FROM crm.session_scope($1)",
+        [digest(token)],
+      );
+      if (!user)
+        throw new CrmError(
+          401,
+          "UNAUTHENTICATED",
+          "Sign in to open your workspace.",
+        );
       actor = user.id;
       const id = requested || user.workspaces[0]?.id;
       const workspace = user.workspaces.find((w) => w.id === id);
@@ -71,20 +90,21 @@ export async function inWorkspace<T>(
         "SELECT set_config('app.tenant_id',$1,true),set_config('app.request_id',$2,true)",
         [id, requestId],
       );
-      await tx.exec("SET LOCAL ROLE app_user");
       const result = await use(tx, {
         id,
         actor: user.id,
         workspaces: user.workspaces,
       });
-      if (action !== "crm.read")
-        await audit(tx, requestId, action, "ok", user.id, id);
+      if (action !== "crm.read") {
+        await tx.exec("SET LOCAL ROLE app_user");
+        await tx.query("SELECT crm.record_action($1)", [action]);
+      }
       return result;
     });
   } catch (error) {
     if (error instanceof CrmError && error.status === 403) {
       // Only identifiers from the directory belong in a denial log.
-      await db.transaction((tx) =>
+      await identityDb.transaction((tx) =>
         audit(tx, requestId, action, error.code, actor),
       );
     }
@@ -92,9 +112,31 @@ export async function inWorkspace<T>(
   }
 }
 
-export async function openStore(directory: string) {
+export async function openStore(
+  directory: string,
+  appUrl?: string,
+  identityUrl?: string,
+) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const key = await loadKey(directory);
+  if (appUrl !== undefined || identityUrl !== undefined) {
+    if (!appUrl || !identityUrl)
+      throw Error("Both PostgreSQL runtime URLs are required");
+    const app = postgres(appUrl),
+      accounts = postgres(identityUrl);
+    try {
+      await checkLogin(app, "groovy_app");
+      await checkLogin(accounts, "groovy_identity");
+      await accounts.transaction(async (tx) => {
+        await tx.exec("SET LOCAL ROLE access_user");
+        await verifyKey(tx, key, true);
+      });
+      return createStore(directory, key, accounts, app);
+    } catch (error) {
+      await Promise.all([app.close(), accounts.close()]);
+      throw error;
+    }
+  }
   const db = new PGlite(path.join(directory, "pgdata"));
   try {
     await bootstrap(db, key);
@@ -103,6 +145,15 @@ export async function openStore(directory: string) {
     throw error;
   }
 
+  return createStore(directory, key, db, db);
+}
+
+function createStore(
+  directory: string,
+  key: Buffer,
+  db: Database,
+  app: Database,
+) {
   const identity = workspaceCrypto(key, "groovy.identity.v1");
   const session = (token: string, body?: unknown) =>
     sessionRequest(db, key, identity, directory, token, body);
@@ -134,26 +185,40 @@ export async function openStore(directory: string) {
   }
 
   function create(token: string, body: unknown) {
-    return withAgencySession(token, "portfolio.create", async (tx, user, requestId) => {
-      const result = await provision(tx, identity, user, body);
-      await audit(
-        tx,
-        requestId,
-        "portfolio.create",
-        result.replay ? "replay" : "ok",
-        user.id,
-        result.workspaceId,
-      );
-      return result;
-    });
+    return withAgencySession(
+      token,
+      "portfolio.create",
+      async (tx, user, requestId) => {
+        const result = await provision(tx, identity, user, body);
+        await audit(
+          tx,
+          requestId,
+          "portfolio.create",
+          result.replay ? "replay" : "ok",
+          user.id,
+          result.workspaceId,
+        );
+        return result;
+      },
+    );
   }
 
   function staff(token: string, body: unknown) {
-    return withAgencySession(token, "agency.staff", async (tx, user, requestId) => {
-      const result = await staffRequest(tx, identity, user.id, requestId, body);
-      await audit(tx, requestId, "agency.staff", "ok", user.id);
-      return result;
-    });
+    return withAgencySession(
+      token,
+      "agency.staff",
+      async (tx, user, requestId) => {
+        const result = await staffRequest(
+          tx,
+          identity,
+          user.id,
+          requestId,
+          body,
+        );
+        await audit(tx, requestId, "agency.staff", "ok", user.id);
+        return result;
+      },
+    );
   }
 
   async function manage(
@@ -163,7 +228,7 @@ export async function openStore(directory: string) {
     body?: unknown,
   ) {
     return inWorkspace(
-      db,
+      area === "team" ? db : app,
       token,
       id,
       async (tx, scope) => {
@@ -200,6 +265,7 @@ export async function openStore(directory: string) {
       },
       "admin",
       area + (body === undefined ? ".read" : ".change"),
+      db,
     );
   }
 
@@ -212,7 +278,7 @@ export async function openStore(directory: string) {
     if (id) requireWorkspace(id);
     try {
       return await inWorkspace(
-        db,
+        app,
         token,
         id,
         async (tx, scope) => {
@@ -235,6 +301,7 @@ export async function openStore(directory: string) {
           : method === "POST"
             ? "crm.create"
             : "crm.edit",
+        db,
       );
     } catch (error) {
       if ((error as { code?: string }).code === "23505") {
@@ -255,7 +322,10 @@ export async function openStore(directory: string) {
     provision: create,
     staff,
     execute,
-    close: () => db.close(),
+    close: async () => {
+      await db.close();
+      if (db !== app) await app.close();
+    },
   };
 }
 
@@ -268,6 +338,8 @@ const runtime = globalThis as typeof globalThis & {
 export function demoStore() {
   runtime.groovyStore ??= openStore(
     path.resolve(process.env.GROOVY_DATA_DIR || ".data"),
+    process.env.GROOVY_APP_URL,
+    process.env.GROOVY_IDENTITY_URL,
   );
   return runtime.groovyStore;
 }
