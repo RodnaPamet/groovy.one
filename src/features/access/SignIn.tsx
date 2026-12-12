@@ -8,7 +8,9 @@ import Code from "./Code";
 import { AccessError, messageFor, request } from "./request";
 import styles from "./access.module.css";
 
-type Setup = { email: null; secret: string } | { email: string; secret: null };
+type Setup =
+  | { email: null; secret: string; setup: "initial" | "agency" | "upgrade" }
+  | { email: string; secret: null };
 type Step =
   { mode: "login" | "prepare" } | ({ mode: "register"; code: string } & Setup);
 
@@ -81,6 +83,59 @@ function Grooves() {
   );
 }
 
+function WorkspaceFields({ initial }: { initial: boolean }) {
+  const [sample, setSample] = useState(false);
+  return (
+    <div className={styles.workspaceFields}>
+      <div className={styles.names} hidden={sample}>
+        <div>
+          <label htmlFor="access-agency">Agency name</label>
+          <Input
+            id="access-agency"
+            name="agencyName"
+            autoComplete="organization"
+            maxLength={80}
+            pattern={String.raw`.*\S.*`}
+            title="Enter the name of your agency."
+            disabled={sample}
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="access-client">Client name</label>
+          <Input
+            id="access-client"
+            name="clientName"
+            autoComplete="off"
+            maxLength={80}
+            pattern={String.raw`.*\S.*`}
+            title="Enter the name of your first client."
+            disabled={sample}
+            required
+          />
+        </div>
+      </div>
+      {initial && (
+        <div>
+          <label className={styles.sample}>
+            <input
+              name="sample"
+              type="checkbox"
+              checked={sample}
+              onChange={(event) => setSample(event.target.checked)}
+              aria-describedby="sample-hint"
+            />
+            Include sample clients
+          </label>
+          <p id="sample-hint" className={styles.help}>
+            Create a demo agency with two fictional clients.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
   const [step, setStep] = useState<Step>({ mode: "login" });
   const [busy, setBusy] = useState(false);
@@ -90,6 +145,7 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
   const login = step.mode === "login";
   const prepare = step.mode === "prepare";
   const owner = step.mode === "register" && step.email === null;
+  const onboarding = owner && step.setup !== "upgrade";
 
   function changeStep(next: Step) {
     setStep(next);
@@ -111,11 +167,16 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
           action: "prepare",
           code,
         });
-        if (result.email === null && result.secret) {
+        if (
+          result.email === null &&
+          result.secret &&
+          ["initial", "agency", "upgrade"].includes(result.setup)
+        ) {
           changeStep({
             mode: "register",
             email: null,
             secret: result.secret,
+            setup: result.setup,
             code,
           });
         } else if (result.email && result.secret === null) {
@@ -131,12 +192,21 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
         return;
       }
       const otp = get("otp").trim();
+      const workspace = onboarding
+        ? step.setup === "initial" && fields.has("sample")
+          ? { sample: true }
+          : {
+              agencyName: get("agencyName").trim(),
+              clientName: get("clientName").trim(),
+            }
+        : {};
       await request("/api/session", {
         action: step.mode,
         ...(step.mode === "register" && { code: step.code }),
         email: get("email").trim(),
         password: get("password"),
         ...(otp && { otp }),
+        ...workspace,
       });
       onSuccess();
     } catch (reason) {
@@ -156,7 +226,7 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
 
   return (
     <main className={styles.page}>
-      <div className={styles.panel}>
+      <div className={styles.panel} data-onboarding={onboarding}>
         <div className={styles.poster}>
           <Brand />
           <Grooves />
@@ -175,10 +245,12 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
             {login
               ? "Enter your details to open your workspace."
               : prepare
-                ? "Enter the one-time code from your administrator or the initial setup command."
-                : owner
-                  ? "Choose a password and connect an authenticator app."
-                  : "Set a password for the email on your invitation."}
+                ? "Enter the one-time code from your administrator or the setup command."
+                : onboarding
+                  ? "Name your agency and first client, then secure your account."
+                  : owner
+                    ? "Choose a password and connect an authenticator app."
+                    : "Set a password for the email on your invitation."}
           </p>
           <form
             method="post"
@@ -202,67 +274,77 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
               </div>
             ) : (
               <>
-                <div>
-                  <label htmlFor="access-email">Email</label>
-                  <Input
-                    id="access-email"
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    readOnly={step.mode === "register" && !!step.email}
-                    defaultValue={
-                      step.mode === "register" ? (step.email ?? "") : ""
-                    }
-                    maxLength={254}
-                    required
-                  />
-                </div>
-                <div>
-                  <label htmlFor="access-password">
-                    {login ? "Password" : "New password"}
-                  </label>
-                  <Input
-                    id="access-password"
-                    name="password"
-                    type="password"
-                    autoComplete={login ? "current-password" : "new-password"}
-                    minLength={login ? undefined : 12}
-                    maxLength={128}
-                    description={
-                      login ? undefined : "Use 12 to 128 characters."
-                    }
-                    required
-                  />
-                </div>
-                {step.mode === "register" && step.secret && (
+                <div className={styles.fieldGroup}>
+                  {onboarding && (
+                    <WorkspaceFields initial={step.setup === "initial"} />
+                  )}
                   <div>
-                    <p className={styles.instructions}>
-                      In your authenticator app, add a time-based account for
-                      Groovy.one. Enter this private key and use six digits with
-                      a 30-second interval.
-                    </p>
-                    <Code kind="authenticator" value={step.secret} />
-                  </div>
-                )}
-                {(owner || login) && (
-                  <div>
-                    <div className={styles.labelRow}>
-                      <label htmlFor="access-otp">Authenticator code</label>
-                      {login && <span id="access-otp-hint">If enabled</span>}
-                    </div>
+                    <label htmlFor="access-email">Email</label>
                     <Input
-                      ref={otpField}
-                      id="access-otp"
-                      name="otp"
-                      type="text"
-                      aria-describedby={login ? "access-otp-hint" : undefined}
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      autoComplete="one-time-code"
-                      placeholder="6 digits"
-                      maxLength={6}
-                      required={owner}
+                      id="access-email"
+                      name="email"
+                      type="email"
+                      autoComplete="username"
+                      readOnly={step.mode === "register" && !!step.email}
+                      defaultValue={
+                        step.mode === "register" ? (step.email ?? "") : ""
+                      }
+                      maxLength={254}
+                      required
                     />
+                  </div>
+                  <div>
+                    <label htmlFor="access-password">
+                      {login ? "Password" : "New password"}
+                    </label>
+                    <Input
+                      id="access-password"
+                      name="password"
+                      type="password"
+                      autoComplete={login ? "current-password" : "new-password"}
+                      minLength={login ? undefined : 12}
+                      maxLength={128}
+                      description={
+                        login ? undefined : "Use 12 to 128 characters."
+                      }
+                      required
+                    />
+                  </div>
+                </div>
+                {(owner || login) && (
+                  <div className={styles.fieldGroup}>
+                    {step.mode === "register" && step.secret && (
+                      <div>
+                        {onboarding && (
+                          <h2 className={styles.security}>Authenticator app</h2>
+                        )}
+                        <p className={styles.instructions}>
+                          In your authenticator app, add a time-based account
+                          for Groovy.one. Enter this private key and use six
+                          digits with a 30-second interval.
+                        </p>
+                        <Code kind="authenticator" value={step.secret} />
+                      </div>
+                    )}
+                    <div>
+                      <div className={styles.labelRow}>
+                        <label htmlFor="access-otp">Authenticator code</label>
+                        {login && <span id="access-otp-hint">If enabled</span>}
+                      </div>
+                      <Input
+                        ref={otpField}
+                        id="access-otp"
+                        name="otp"
+                        type="text"
+                        aria-describedby={login ? "access-otp-hint" : undefined}
+                        inputMode="numeric"
+                        pattern="[0-9]{6}"
+                        autoComplete="one-time-code"
+                        placeholder="6 digits"
+                        maxLength={6}
+                        required={owner}
+                      />
+                    </div>
                   </div>
                 )}
               </>

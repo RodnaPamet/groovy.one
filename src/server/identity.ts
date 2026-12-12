@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { setupKind } from "./setup";
+import { initializeOwner } from "./portfolio";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { z } from "zod";
 import {
@@ -12,7 +12,7 @@ import {
   verifyTotp,
 } from "./credentials";
 import type { WorkspaceCrypto } from "./protection";
-import type { Session, Workspace } from "./types";
+import type { Agency, Session, Workspace } from "./types";
 import { CrmError } from "./validation";
 
 const code = z.string().min(1).max(128);
@@ -20,7 +20,14 @@ const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const fields = { email, password: z.string(), otp: z.string().optional() };
 const commands = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("prepare"), code }),
-  z.strictObject({ action: z.literal("register"), code, ...fields }),
+  z.strictObject({
+    action: z.literal("register"),
+    code,
+    ...fields,
+    sample: z.literal(true).optional(),
+    agencyName: z.string().optional(),
+    clientName: z.string().optional(),
+  }),
   z.strictObject({ action: z.literal("login"), ...fields }),
   z.strictObject({ action: z.literal("logout") }),
 ]);
@@ -34,10 +41,7 @@ type Account = {
   last_step: number;
 };
 
-export async function principal(
-  tx: Transaction,
-  token: string,
-): Promise<{ id: string; email_enc: Uint8Array; workspaces: Workspace[] }> {
+export async function principal(tx: Transaction, token: string) {
   const hash = digest(token);
   await tx.exec("SET LOCAL ROLE access_user");
   const {
@@ -53,7 +57,7 @@ export async function principal(
       "Sign in to open your workspace.",
     );
   const { rows: workspaces } = await tx.query<Workspace>(
-    `SELECT m.workspace_id AS id, c.name, m.role, a.name AS agency
+    `SELECT m.workspace_id AS id, c.name, m.role, a.name AS agency, c.agency_id AS "agencyId"
        FROM iam.membership m JOIN iam.client c USING(workspace_id)
        JOIN iam.agency a ON a.id=c.agency_id JOIN iam.account u ON u.id=m.user_id
       WHERE m.user_id=$1 AND NOT m.revoked AND (m.role<>'admin' OR u.totp_enc IS NOT NULL)
@@ -64,16 +68,27 @@ export async function principal(
     "SELECT set_config('app.actor_id',$1,true),set_config('app.session_hash',$2,true)",
     [account.id, hash],
   );
-  return { ...account, workspaces };
+  const { rows: agencies } = await tx.query<Agency>(
+    `SELECT a.id,a.name FROM iam.agency_owner o
+       JOIN iam.agency a ON a.id=o.agency_id JOIN iam.account u ON u.id=o.user_id
+       WHERE o.user_id=$1 AND u.totp_enc IS NOT NULL ORDER BY a.name,a.id`,
+    [account.id],
+  );
+  return { ...account, workspaces, agencies };
 }
 
-async function profile(
+export async function profile(
   tx: Transaction,
   crypto: WorkspaceCrypto,
   token: string,
 ): Promise<Session> {
-  const { id, email_enc, workspaces } = await principal(tx, token);
-  return { id, email: crypto.open(id, "account.email", email_enc), workspaces };
+  const { id, email_enc, workspaces, agencies } = await principal(tx, token);
+  return {
+    id,
+    email: crypto.open(id, "account.email", email_enc),
+    workspaces,
+    agencies,
+  };
 }
 
 function invalidCode(): never {
@@ -82,16 +97,6 @@ function invalidCode(): never {
     "INVALID_CODE",
     "This code is invalid, expired or already used.",
   );
-}
-
-// Read the operator-created file on every attempt. Issuing a replacement
-// code invalidates the previous one even while the web server is running.
-async function setupMatches(directory: string, hash: string) {
-  const raw = await readFile(join(directory, "setup.json"), "utf8").catch(
-    () => "null",
-  );
-  const record = JSON.parse(raw);
-  return record?.expiresAt > Date.now() && record.hash === hash;
 }
 
 async function enrollment(
@@ -118,11 +123,19 @@ async function enrollment(
       ),
       secret: null,
     };
-  if (
-    (await tx.query("SELECT 1 FROM iam.account LIMIT 1")).rows.length ||
-    !(await setupMatches(directory, hash))
-  )
-    invalidCode();
+  const kind = await setupKind(directory, hash);
+  if (!kind) invalidCode();
+  const {
+    rows: [state],
+  } = await tx.query<{ occupied: boolean; legacy: boolean; used: boolean }>(
+    `SELECT EXISTS(SELECT 1 FROM iam.account) AS occupied,
+            EXISTS(SELECT 1 FROM iam.client WHERE agency_id='primary') AS legacy,
+            EXISTS(SELECT 1 FROM iam.setup_receipt WHERE hash=$1) AS used`,
+    [hash],
+  );
+  if (state.used || state.occupied !== (kind === "agency")) invalidCode();
+  const setup =
+    kind === "initial" && state.legacy ? ("upgrade" as const) : kind;
   if (prepare) {
     await tx.query(
       "INSERT INTO iam.enrollment VALUES ($1,$2) ON CONFLICT DO NOTHING",
@@ -138,6 +151,7 @@ async function enrollment(
   if (!pending) invalidCode();
   return {
     email: null,
+    setup,
     secret: crypto.open(hash, "setup.totp", pending.secret_enc),
   };
 }
@@ -170,11 +184,22 @@ async function authenticate(
         [account.id, step],
       );
     }
-    return account.id;
+    return { id: account.id };
   }
   const pending = await enrollment(tx, crypto, directory, input.code, false);
   if (account || (pending.email && pending.email !== input.email))
     invalidCode();
+  if (
+    !pending.secret &&
+    (input.sample ||
+      input.agencyName !== undefined ||
+      input.clientName !== undefined)
+  )
+    throw new CrmError(
+      400,
+      "INVALID_INPUT",
+      "Client invitations cannot create an agency.",
+    );
   const id = randomUUID();
   const secret = pending.secret;
   const step = secret ? verifyTotp(secret, input.otp ?? "", -1) : -1;
@@ -191,32 +216,19 @@ async function authenticate(
     ],
   );
   if (secret) {
-    await tx.exec("DELETE FROM iam.enrollment");
-    await tx.query("INSERT INTO iam.agency_member VALUES ('primary',$1)", [id]);
-    const { rows } = await tx.query<{ workspace_id: string }>(
-      "SELECT workspace_id FROM iam.client WHERE agency_id='primary'",
+    const hash = digest(input.code);
+    await tx.query(
+      "INSERT INTO iam.setup_receipt(hash,user_id) VALUES ($1,$2)",
+      [hash, id],
     );
-    for (const { workspace_id } of rows) {
-      const grant = randomUUID();
-      await tx.query(
-        `INSERT INTO iam.membership(id,workspace_id,user_id,email_enc,email_index,role,created_by)
-        VALUES ($1,$2,$3,$4,$5,'admin',$3)`,
-        [
-          grant,
-          workspace_id,
-          id,
-          crypto.seal(grant, "membership.email", input.email),
-          index,
-        ],
-      );
-    }
+    await tx.query("DELETE FROM iam.enrollment WHERE hash=$1", [hash]);
   } else {
     await tx.query(
       "UPDATE iam.membership SET user_id=$1,invite_hash=NULL,expires_at=NULL WHERE invite_hash=$2",
       [id, digest(input.code)],
     );
   }
-  return id;
+  return { id, setup: pending.setup };
 }
 
 export async function audit(
@@ -261,6 +273,7 @@ async function throttle(db: PGlite, bucket: string) {
 
 export async function sessionRequest(
   db: PGlite,
+  key: Buffer,
   crypto: WorkspaceCrypto,
   directory: string,
   token: string,
@@ -296,7 +309,7 @@ export async function sessionRequest(
         return {
           data: await enrollment(tx, crypto, directory, input.code, true),
         };
-      const id = await authenticate(tx, crypto, directory, input);
+      const { id, setup } = await authenticate(tx, crypto, directory, input);
       const next = newToken();
       await tx.query("DELETE FROM iam.throttle WHERE bucket=$1", [bucket]);
       await tx.query(
@@ -307,6 +320,17 @@ export async function sessionRequest(
         "INSERT INTO iam.session(token_hash,user_id) VALUES ($1,$2)",
         [digest(next), id],
       );
+      if (setup && input.action === "register") {
+        await principal(tx, next);
+        await initializeOwner(
+          tx,
+          crypto,
+          key,
+          { id, email: input.email },
+          setup,
+          input,
+        );
+      }
       await audit(tx, requestId, action, "ok", id);
       return { data: await profile(tx, crypto, next), token: next };
     });

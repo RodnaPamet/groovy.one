@@ -16,9 +16,11 @@ select:disabled {
   cursor: default;
 }
 .groovy-loading {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: auto;
   display: grid;
-  place-content: center;
+  grid-template-columns: minmax(0, 480px);
+  place-content: safe center center;
   justify-items: center;
   gap: 12px;
   color: var(--dim);
@@ -157,10 +159,20 @@ aside[data-collapsed="true"] .demo-note {
 .groovy-toolbar button:first-child {
   display: none;
 }
+.groovy-toolbar > :not(.crm-switch),
+.crm-switch svg {
+  flex: none;
+}
 .crm-switch {
   position: relative;
+  min-width: 0;
+  max-width: 480px;
+  min-height: 44px;
   padding: 6px;
   border-radius: 8px;
+}
+.crm-switch:hover {
+  background: var(--bg-muted);
 }
 .crm-switch select {
   position: absolute;
@@ -168,9 +180,21 @@ aside[data-collapsed="true"] .demo-note {
   opacity: 0;
   width: 100%;
   height: 100%;
+  font-size: 16px;
 }
 .crm-switch:focus-within {
   outline: 2px solid var(--accent);
+}
+.crm-switch-name {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+  gap: 1px;
+  overflow-wrap: anywhere;
+}
+.crm-switch-name small {
+  font-size: 11px;
+  color: var(--dim);
 }
 .crm-switch strong {
   font-weight: 630;
@@ -235,6 +259,13 @@ aside[data-collapsed="true"] .demo-note {
 .groovy-head {
   margin-bottom: 5px;
 }
+.groovy-head > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.groovy-head > button {
+  flex: none;
+}
 .groovy-head h1 {
   font-weight: 675;
   font-size: clamp(24px, 2.4vw, 32px);
@@ -258,6 +289,40 @@ aside[data-collapsed="true"] .demo-note {
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: 0 1px 2px #17191c05;
+}
+.crm-welcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 5vw, 72px);
+  padding: clamp(32px, 6vw, 84px) clamp(20px, 4vw, 52px);
+}
+.crm-welcome > svg {
+  width: min(32%, 270px);
+  flex: none;
+  color: var(--accent);
+}
+.crm-welcome > div {
+  max-width: 420px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.crm-welcome h2 {
+  font-size: clamp(22px, 2.2vw, 30px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  font-weight: 665;
+}
+.crm-welcome p {
+  margin-top: 12px;
+  max-width: 47ch;
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.crm-welcome button {
+  min-height: 44px;
+  margin-top: 22px;
 }
 .metric-row {
   display: grid;
@@ -716,6 +781,16 @@ aside[data-collapsed="true"] .demo-note {
   }
 }
 @media (max-width: 1050px) {
+  .find-button span,
+  .find-button kbd {
+    display: none;
+  }
+  .find-button {
+    width: 42px;
+    border: 0;
+    background: transparent;
+    justify-content: center;
+  }
   .overview-charts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -743,16 +818,18 @@ aside[data-collapsed="true"] .demo-note {
     display: flex;
   }
   .top-divider,
-  .page-name,
-  .find-button span,
-  .find-button kbd {
+  .page-name {
     display: none;
   }
-  .find-button {
-    width: 42px;
-    border: 0;
-    background: transparent;
-    justify-content: center;
+  .crm-welcome {
+    flex-direction: column;
+    text-align: center;
+  }
+  .crm-welcome > svg {
+    width: min(70%, 210px);
+  }
+  .crm-welcome p {
+    margin-inline: auto;
   }
   .groovy-page {
     padding-inline: 0;
@@ -843,6 +920,11 @@ aside[data-collapsed="true"] .demo-note {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@media (max-width: 420px) {
+  .crm-switch .tenant-glyph {
+    display: none;
+  }
+}
 @media (pointer: coarse) {
   .crm-primary,
   .crm-actions button,
@@ -873,6 +955,17 @@ aside[data-collapsed="true"] .demo-note {
   font-weight: 620;
   font-size: 18px;
 }
+.groovy-loading .open-workspace {
+  min-height: 40px;
+  height: auto;
+  max-width: 100%;
+  padding-block: 9px;
+}
+.groovy-loading .open-workspace > div {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
 .account-details {
   display: grid;
   gap: 3px;
@@ -890,6 +983,10 @@ aside[data-collapsed="true"] .demo-note {
   font-size: 11px;
   color: var(--dim);
   text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+[data-sheet-header] {
+  overflow-wrap: anywhere;
 }
 .clients {
   padding: 16px;

@@ -11,6 +11,9 @@ import * as integrations from "../../src/app/api/integrations/route";
 import { digest, newToken, totp } from "../../src/server/credentials";
 import { demoStore } from "../../src/server/store";
 
+// Never use an operator's configured root key for a disposable test database.
+delete process.env.GROOVY_MASTER_KEY_FILE;
+
 const origin = "http://127.0.0.1:3000";
 const routes = { session, crm, team, integrations };
 type Resource = keyof typeof routes;
@@ -138,7 +141,7 @@ test("session credentials and grants are rechecked by the HTTP routes on each re
   await denied(await register(owner, password, code), 401, "INVALID_TOTP");
   const step = () => Math.floor(Date.now() / 30_000);
   const otp = totp(setup.secret, step());
-  const first = await register(owner, password, code, otp);
+  const first = await request("session", "", "", { action: "register", email: owner, password, code, otp, sample: true });
   const profile = await ok(first);
   const admin = cookieOf(first);
   const teamChange = async (data: unknown, client = "studio"): Promise<Team> =>

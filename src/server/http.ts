@@ -21,7 +21,14 @@ function checkAccess(request: Request, area: Area) {
     throw new CrmError(403, "ACCESS_DENIED", "Use the local demo origin.");
   }
   const ids = url.searchParams.getAll("workspace");
-  if (area === "session") return { origin, workspace: "" };
+  if (area === "portfolio" && ids.length)
+    throw new CrmError(
+      400,
+      "INVALID_WORKSPACE",
+      "Omit the workspace parameter.",
+    );
+  if (area === "session" || area === "portfolio")
+    return { origin, workspace: "" };
   const optional = area === "crm" && request.method === "GET";
   if (ids.length > 1 || (!ids.length && !optional))
     throw new CrmError(400, "INVALID_WORKSPACE", "Select one workspace.");
@@ -71,7 +78,7 @@ function json(data: unknown, status: number) {
   });
 }
 
-type Area = "crm" | "session" | "team" | "integrations";
+type Area = "portfolio" | "crm" | "session" | "team" | "integrations";
 export async function handleCrm(
   request: Request,
   getStore: () => Promise<CrmStore> = demoStore,
@@ -80,7 +87,7 @@ export async function handleCrm(
   try {
     const method = request.method;
     if (
-      method !== "GET" &&
+      (method !== "GET" || area === "portfolio") &&
       method !== "POST" &&
       !(area === "crm" && method === "PATCH")
     ) {
@@ -105,6 +112,10 @@ export async function handleCrm(
         );
       }
       return response;
+    }
+    if (area === "portfolio") {
+      const { replay, ...result } = await store.provision(token, body);
+      return json(result, replay ? 200 : 201);
     }
     if (area !== "crm")
       return json(await store.manage(token, workspace, area, body), 200);

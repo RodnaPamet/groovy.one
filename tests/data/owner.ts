@@ -20,15 +20,24 @@ export async function registerOwner(
     { mode: 0o600, flag: "wx" },
   );
   const { data } = await store.session("", { action: "prepare", code });
-  const { secret } = data as { secret: string };
+  const { secret, setup } = data as { secret: string; setup: string };
   assert.match(secret, /^[A-Z2-7]{32}$/);
-  const { token } = await store.session("", {
+  const registration = {
     action: "register",
     code,
     email: "owner@example.test",
     password: newToken(),
     otp: totp(secret, Math.floor(Date.now() / 30_000)),
-  });
+  };
+  if (setup === "upgrade") {
+    await assert.rejects(store.session("", { ...registration, sample: true }), {
+      code: "INVALID_INPUT",
+    });
+  }
+  const { token } = await store.session(
+    "",
+    setup === "initial" ? { ...registration, sample: true } : registration,
+  );
   assert.ok(token);
   return token;
 }
