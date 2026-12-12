@@ -13,8 +13,10 @@ Local development and CI only. Keep fictional data and the loopback HTTP restric
 
 ## Controls and repeatable tests
 
-The app login can assume only `app_user`. The identity login can use `access_user`, `provision_user` and `app_user` for owner setup. Restricted functions resolve a live session and record successful actions in the same transaction. The worker login can assume only `job_user`. Scope is transaction local. Failed rollbacks discard the connection.
+The app login can assume only `app_user`. The identity login can use `access_user`, `provision_user`, `app_user` for owner setup and `support_viewer` for approved read-only visits. Restricted functions resolve a live session and record successful actions in the same transaction. The worker login can assume only `job_user`. Scope is transaction local. Failed rollbacks discard the connection.
 
 Set `GROOVY_TEST_POSTGRES` to an administrator URL for a **disposable empty loopback cluster** for each data suite run. The test creates roles and persists test data there. Discard the cluster after the run. The required GitHub Actions verify job provisions its own service. Run `npm run test:data` or `npm run verify`. The [pool suite](../../tests/data/postgres.test.ts) checks role restrictions, schema inventory, key binding, account revocation and 1,000 transactions across two agencies and four clients, including 200 rollbacks. The one-connection pool must expose zero foreign contacts, change zero foreign rows and clear all scope settings.
+
+The [P01 exit review](P01.md#database-inventory) describes policy classifications, catalog drift checks and migration review.
 
 The single-process PGlite demo shares migrations and policies but its process retains bootstrap privileges. Managed key storage, recovery, production infrastructure and customer imports remain on hold.

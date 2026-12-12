@@ -1,0 +1,641 @@
+{
+  "relations": [
+    {
+      "name": "crm.contact",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT",
+        "app_user UPDATE",
+        "support_viewer SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "insert_granted PERMISSIVE INSERT TO app_user CHECK crm.has_access(workspace_id, 'editor'::text)",
+        "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)",
+        "temporary_read PERMISSIVE SELECT TO support_viewer USING crm.support_allowed(workspace_id)",
+        "update_granted PERMISSIVE UPDATE TO app_user USING crm.has_access(workspace_id, 'editor'::text) CHECK crm.has_access(workspace_id, 'editor'::text)"
+      ]
+    },
+    {
+      "name": "crm.integration",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT",
+        "app_user UPDATE"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "manage_integration PERMISSIVE ALL TO app_user USING ((workspace_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND crm.has_access(workspace_id, 'admin'::text))"
+      ]
+    },
+    {
+      "name": "crm.integration_event",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, provider) REFERENCES crm.integration(workspace_id, provider)"
+      ],
+      "policies": [
+        "read_integration_history PERMISSIVE SELECT TO app_user USING ((workspace_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND crm.has_access(workspace_id, 'admin'::text))",
+        "record_integration_history PERMISSIVE INSERT TO app_user CHECK ((workspace_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND ((actor_id)::text = current_setting('app.actor_id'::text, true)) AND crm.has_access(workspace_id, 'admin'::text))"
+      ]
+    },
+    {
+      "name": "crm.opportunity",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT",
+        "app_user UPDATE",
+        "support_viewer SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)",
+        "FOREIGN KEY (workspace_id, stage_id) REFERENCES crm.stage(workspace_id, id)"
+      ],
+      "policies": [
+        "insert_granted PERMISSIVE INSERT TO app_user CHECK crm.has_access(workspace_id, 'editor'::text)",
+        "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)",
+        "temporary_read PERMISSIVE SELECT TO support_viewer USING crm.support_allowed(workspace_id)",
+        "update_granted PERMISSIVE UPDATE TO app_user USING crm.has_access(workspace_id, 'editor'::text) CHECK crm.has_access(workspace_id, 'editor'::text)"
+      ]
+    },
+    {
+      "name": "crm.stage",
+      "scope": "workspace",
+      "grants": [
+        "app_user SELECT",
+        "provision_user INSERT",
+        "support_viewer SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "provision_stages PERMISSIVE INSERT TO provision_user CHECK crm.may_provision(workspace_id)",
+        "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)",
+        "temporary_read PERMISSIVE SELECT TO support_viewer USING crm.support_allowed(workspace_id)"
+      ]
+    },
+    {
+      "name": "crm.stage_change",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, from_stage) REFERENCES crm.stage(workspace_id, id)",
+        "FOREIGN KEY (workspace_id, opportunity_id) REFERENCES crm.opportunity(workspace_id, id)",
+        "FOREIGN KEY (workspace_id, to_stage) REFERENCES crm.stage(workspace_id, id)"
+      ],
+      "policies": [
+        "insert_granted PERMISSIVE INSERT TO app_user CHECK crm.has_access(workspace_id, 'editor'::text)",
+        "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)"
+      ]
+    },
+    {
+      "name": "crm.workspace",
+      "scope": "workspace",
+      "grants": [
+        "app_user SELECT",
+        "provision_user INSERT"
+      ],
+      "policies": [
+        "provision_workspace PERMISSIVE INSERT TO provision_user CHECK crm.may_provision(workspace_id)",
+        "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)"
+      ]
+    },
+    {
+      "name": "iam.account",
+      "scope": "directory",
+      "reason": "Credentials and encrypted identity shared across memberships.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT",
+        "access_user UPDATE",
+        "queue_reader SELECT(disabled)",
+        "queue_reader SELECT(id)",
+        "queue_reader SELECT(totp_enc)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER suspend_jobs AFTER UPDATE OF disabled ON iam.account FOR EACH ROW WHEN ((new.disabled AND (NOT old.disabled))) EXECUTE FUNCTION jobs.suspend()"
+      ]
+    },
+    {
+      "name": "iam.agency",
+      "scope": "directory",
+      "reason": "Agency directory and delegation entitlement.",
+      "grants": [
+        "access_user INSERT(id)",
+        "access_user INSERT(name)",
+        "access_user SELECT",
+        "access_user UPDATE(name)",
+        "queue_reader SELECT(id)",
+        "queue_reader SELECT(staff_enabled)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER suspend_staff AFTER UPDATE OF staff_enabled ON iam.agency FOR EACH ROW WHEN ((old.staff_enabled AND (NOT new.staff_enabled))) EXECUTE FUNCTION iam.suspend_staff()"
+      ]
+    },
+    {
+      "name": "iam.agency_member",
+      "scope": "directory",
+      "reason": "Account affiliation without client record access.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (agency_id) REFERENCES iam.agency(id)",
+        "FOREIGN KEY (user_id) REFERENCES iam.account(id)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER ordinary_agency BEFORE INSERT OR UPDATE OF user_id ON iam.agency_member FOR EACH ROW EXECUTE FUNCTION iam.reject_support_member()"
+      ]
+    },
+    {
+      "name": "iam.agency_owner",
+      "scope": "directory",
+      "reason": "Agency authority for MFA-enrolled administrators.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (agency_id, user_id) REFERENCES iam.agency_member(agency_id, user_id)"
+      ]
+    },
+    {
+      "name": "iam.assignment",
+      "scope": "assignment",
+      "grants": [
+        "access_user DELETE",
+        "access_user INSERT",
+        "access_user SELECT",
+        "queue_reader SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (agency_id, staff_id) REFERENCES iam.staff(agency_id, id)",
+        "FOREIGN KEY (agency_id, workspace_id) REFERENCES iam.client(agency_id, workspace_id)"
+      ],
+      "policies": [
+        "admin_assignment PERMISSIVE SELECT TO access_user USING ((workspace_id = current_setting('app.tenant_id'::text, true)) AND (EXISTS ( SELECT 1\n   FROM ((iam.membership m\n     JOIN iam.session s ON ((s.user_id = m.user_id)))\n     JOIN iam.account a ON ((a.id = m.user_id)))\n  WHERE ((m.workspace_id = assignment.workspace_id) AND (m.role = 'admin'::text) AND (NOT m.revoked) AND ((a.id)::text = current_setting('app.actor_id'::text, true)) AND (NOT a.disabled) AND (a.totp_enc IS NOT NULL) AND (s.token_hash = current_setting('app.session_hash'::text, true)) AND (s.expires_at > now())))))",
+        "job_grant PERMISSIVE SELECT TO queue_reader USING (workspace_id = current_setting('app.tenant_id'::text, true))",
+        "manage_assignment PERMISSIVE ALL TO access_user USING iam.owns_agency(agency_id) CHECK iam.owns_agency(agency_id)",
+        "read_assignment PERMISSIVE SELECT TO access_user USING (EXISTS ( SELECT 1\n   FROM (((iam.staff f\n     JOIN iam.session s ON ((s.user_id = f.user_id)))\n     JOIN iam.account a ON ((a.id = s.user_id)))\n     JOIN iam.agency g ON ((g.id = f.agency_id)))\n  WHERE ((f.id = assignment.staff_id) AND (NOT f.revoked) AND g.staff_enabled AND (NOT a.disabled) AND ((a.id)::text = current_setting('app.actor_id'::text, true)) AND (s.token_hash = current_setting('app.session_hash'::text, true)) AND (s.expires_at > now()))))"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER suspend_jobs AFTER DELETE ON iam.assignment FOR EACH ROW WHEN ((old.role = 'editor'::text)) EXECUTE FUNCTION jobs.suspend()"
+      ]
+    },
+    {
+      "name": "iam.assignment_event",
+      "scope": "assignment",
+      "grants": [
+        "access_user INSERT"
+      ],
+      "references": [
+        "FOREIGN KEY (actor_id) REFERENCES iam.account(id)",
+        "FOREIGN KEY (agency_id, staff_id) REFERENCES iam.staff(agency_id, id)",
+        "FOREIGN KEY (agency_id, workspace_id) REFERENCES iam.client(agency_id, workspace_id)"
+      ],
+      "policies": [
+        "record_assignment PERMISSIVE INSERT TO access_user CHECK (iam.owns_agency(agency_id) AND ((actor_id)::text = current_setting('app.actor_id'::text, true)) AND ((request_id)::text = current_setting('app.request_id'::text, true)))"
+      ]
+    },
+    {
+      "name": "iam.audit",
+      "scope": "directory",
+      "reason": "Append-only request decisions, including denials without a tenant.",
+      "grants": [
+        "access_user INSERT"
+      ]
+    },
+    {
+      "name": "iam.client",
+      "scope": "directory",
+      "reason": "Workspace routing directory used before entering a tenant.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT",
+        "queue_guard SELECT(agency_id)",
+        "queue_guard SELECT(workspace_id)"
+      ],
+      "references": [
+        "FOREIGN KEY (agency_id) REFERENCES iam.agency(id)",
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ]
+    },
+    {
+      "name": "iam.effective_access",
+      "scope": "invoker",
+      "view": " SELECT user_id,\n    workspace_id,\n        CASE\n            WHEN bool_or((role = 'admin'::text)) THEN 'admin'::text\n            WHEN bool_or((role = 'editor'::text)) THEN 'editor'::text\n            ELSE 'viewer'::text\n        END AS role\n   FROM ( SELECT m.user_id,\n            m.workspace_id,\n            m.role\n           FROM (iam.membership m\n             JOIN iam.account a ON ((a.id = m.user_id)))\n          WHERE ((NOT m.revoked) AND (NOT a.disabled) AND ((m.role <> 'admin'::text) OR (a.totp_enc IS NOT NULL)))\n        UNION ALL\n         SELECT f.user_id,\n            x.workspace_id,\n            x.role\n           FROM (((iam.staff f\n             JOIN iam.assignment x ON (((f.id = x.staff_id) AND (f.agency_id = x.agency_id))))\n             JOIN iam.agency g ON ((g.id = f.agency_id)))\n             JOIN iam.account a ON ((a.id = f.user_id)))\n          WHERE ((NOT f.revoked) AND (NOT a.disabled) AND g.staff_enabled)) grants\n  GROUP BY user_id, workspace_id;",
+      "grants": [
+        "access_user SELECT"
+      ]
+    },
+    {
+      "name": "iam.enrollment",
+      "scope": "directory",
+      "reason": "Short-lived enrollment challenges before authentication.",
+      "grants": [
+        "access_user DELETE",
+        "access_user INSERT",
+        "access_user SELECT",
+        "access_user UPDATE"
+      ]
+    },
+    {
+      "name": "iam.key_binding",
+      "scope": "directory",
+      "reason": "Database key verifier checked before any account request.",
+      "grants": [
+        "access_user SELECT"
+      ]
+    },
+    {
+      "name": "iam.membership",
+      "scope": "directory",
+      "reason": "Direct invitation and role lookup during session resolution.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT",
+        "access_user UPDATE",
+        "queue_reader SELECT(revoked)",
+        "queue_reader SELECT(role)",
+        "queue_reader SELECT(user_id)",
+        "queue_reader SELECT(workspace_id)"
+      ],
+      "references": [
+        "FOREIGN KEY (created_by) REFERENCES iam.account(id)",
+        "FOREIGN KEY (user_id) REFERENCES iam.account(id)",
+        "FOREIGN KEY (workspace_id) REFERENCES iam.client(workspace_id)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER ordinary_member BEFORE INSERT OR UPDATE OF user_id ON iam.membership FOR EACH ROW EXECUTE FUNCTION iam.reject_support_member()",
+        "O CREATE TRIGGER suspend_jobs AFTER UPDATE OF revoked, role ON iam.membership FOR EACH ROW WHEN (((old.role = ANY (ARRAY['editor'::text, 'admin'::text])) AND (new.revoked OR (new.role = 'viewer'::text)))) EXECUTE FUNCTION jobs.suspend()"
+      ]
+    },
+    {
+      "name": "iam.portfolio_request",
+      "scope": "directory",
+      "reason": "Actor-scoped provisioning retry receipts.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (actor_id) REFERENCES iam.account(id)",
+        "FOREIGN KEY (agency_id) REFERENCES iam.agency(id)",
+        "FOREIGN KEY (workspace_id) REFERENCES iam.client(workspace_id)"
+      ]
+    },
+    {
+      "name": "iam.session",
+      "scope": "directory",
+      "reason": "Session lookup and expiry before workspace selection.",
+      "grants": [
+        "access_user DELETE",
+        "access_user INSERT",
+        "access_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (user_id) REFERENCES iam.account(id)"
+      ]
+    },
+    {
+      "name": "iam.setup_receipt",
+      "scope": "directory",
+      "reason": "Single-use bootstrap receipts.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (user_id) REFERENCES iam.account(id)"
+      ]
+    },
+    {
+      "name": "iam.staff",
+      "scope": "directory",
+      "reason": "Agency staff directory, distinct from client assignments.",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT",
+        "access_user UPDATE(expires_at)",
+        "access_user UPDATE(invite_hash)",
+        "access_user UPDATE(revision)",
+        "access_user UPDATE(revoked)",
+        "access_user UPDATE(user_id)",
+        "queue_guard SELECT(id)",
+        "queue_guard SELECT(user_id)",
+        "queue_reader SELECT(agency_id)",
+        "queue_reader SELECT(id)",
+        "queue_reader SELECT(revoked)",
+        "queue_reader SELECT(user_id)"
+      ],
+      "references": [
+        "FOREIGN KEY (agency_id) REFERENCES iam.agency(id)",
+        "FOREIGN KEY (created_by) REFERENCES iam.account(id)",
+        "FOREIGN KEY (user_id) REFERENCES iam.account(id)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER ordinary_staff BEFORE INSERT OR UPDATE OF user_id ON iam.staff FOR EACH ROW EXECUTE FUNCTION iam.reject_support_member()",
+        "O CREATE TRIGGER suspend_jobs AFTER UPDATE OF revoked ON iam.staff FOR EACH ROW WHEN ((new.revoked AND (NOT old.revoked))) EXECUTE FUNCTION jobs.suspend()"
+      ]
+    },
+    {
+      "name": "iam.support_grant",
+      "scope": "support",
+      "grants": [
+        "access_user INSERT",
+        "access_user SELECT",
+        "access_user UPDATE(revoked_at)"
+      ],
+      "references": [
+        "FOREIGN KEY (approved_by) REFERENCES iam.account(id)",
+        "FOREIGN KEY (operator_id) REFERENCES iam.account(id)",
+        "FOREIGN KEY (workspace_id) REFERENCES iam.client(workspace_id)"
+      ],
+      "policies": [
+        "active_grant PERMISSIVE SELECT TO access_user USING (((operator_id)::text = current_setting('app.actor_id'::text, true)) AND (revoked_at IS NULL) AND (expires_at > clock_timestamp()) AND iam.support_owner(workspace_id, approved_by) AND (EXISTS ( SELECT\n   FROM (iam.account a\n     JOIN iam.session s ON ((s.user_id = a.id)))\n  WHERE ((a.id = support_grant.operator_id) AND a.support AND (NOT a.disabled) AND (a.totp_enc IS NOT NULL) AND (s.token_hash = current_setting('app.session_hash'::text, true)) AND (s.expires_at > clock_timestamp())))))",
+        "approve PERMISSIVE INSERT TO access_user CHECK (iam.approver(workspace_id) AND ((approved_by)::text = current_setting('app.actor_id'::text, true)) AND (revoked_at IS NULL) AND (EXISTS ( SELECT\n   FROM iam.account a\n  WHERE ((a.id = support_grant.operator_id) AND a.support AND (NOT a.disabled)))))",
+        "cancel_grant PERMISSIVE UPDATE TO access_user USING (iam.approver(workspace_id) AND (revoked_at IS NULL)) CHECK (iam.approver(workspace_id) AND (revoked_at IS NOT NULL))",
+        "manage PERMISSIVE SELECT TO access_user USING iam.approver(workspace_id)"
+      ]
+    },
+    {
+      "name": "iam.throttle",
+      "scope": "directory",
+      "reason": "Pre-authentication account rate limits.",
+      "grants": [
+        "access_user DELETE",
+        "access_user INSERT",
+        "access_user SELECT",
+        "access_user UPDATE"
+      ]
+    },
+    {
+      "name": "jobs.history",
+      "scope": "job",
+      "grants": [
+        "app_user SELECT",
+        "queue_guard INSERT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, event_id) REFERENCES jobs.outbox(workspace_id, id)"
+      ],
+      "policies": [
+        "inspect PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)",
+        "transitions PERMISSIVE INSERT TO queue_guard CHECK true"
+      ]
+    },
+    {
+      "name": "jobs.outbox",
+      "scope": "job",
+      "grants": [
+        "app_user INSERT(actor_id)",
+        "app_user INSERT(contact_id)",
+        "app_user INSERT(kind)",
+        "app_user INSERT(opportunity_id)",
+        "app_user INSERT(request_id)",
+        "app_user INSERT(revision)",
+        "app_user INSERT(workspace_id)",
+        "app_user SELECT",
+        "app_user UPDATE(attempts)",
+        "app_user UPDATE(due)",
+        "app_user UPDATE(failure)",
+        "app_user UPDATE(generation)",
+        "app_user UPDATE(state)",
+        "job_user SELECT",
+        "job_user UPDATE(attempts)",
+        "job_user UPDATE(due)",
+        "job_user UPDATE(failure)",
+        "job_user UPDATE(lease)",
+        "job_user UPDATE(state)",
+        "queue_guard SELECT(actor_id)",
+        "queue_guard SELECT(state)",
+        "queue_guard SELECT(workspace_id)",
+        "queue_guard UPDATE(failure)",
+        "queue_guard UPDATE(lease)",
+        "queue_guard UPDATE(state)",
+        "queue_reader SELECT(due)",
+        "queue_reader SELECT(state)",
+        "queue_reader SELECT(workspace_id)"
+      ],
+      "references": [
+        "FOREIGN KEY (actor_id) REFERENCES iam.account(id)",
+        "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)",
+        "FOREIGN KEY (workspace_id, opportunity_id) REFERENCES crm.opportunity(workspace_id, id)"
+      ],
+      "policies": [
+        "enqueue PERMISSIVE INSERT TO app_user CHECK (crm.has_access(workspace_id, 'editor'::text) AND ((actor_id)::text = current_setting('app.actor_id'::text, true)) AND ((request_id)::text = current_setting('app.request_id'::text, true)))",
+        "inspect PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)",
+        "paused_jobs PERMISSIVE SELECT TO queue_guard USING (state = 'paused'::text)",
+        "process PERMISSIVE ALL TO job_user USING ((workspace_id = current_setting('app.tenant_id'::text, true)) AND (current_setting('app.job_name'::text, true) = 'local.audit.v1'::text) AND (NULLIF(current_setting('app.request_id'::text, true), ''::text) IS NOT NULL))",
+        "replay PERMISSIVE UPDATE TO app_user USING (crm.has_access(workspace_id, 'admin'::text) AND (state = ANY (ARRAY['paused'::text, 'dead'::text]))) CHECK (crm.has_access(workspace_id, 'admin'::text) AND (state = 'queued'::text) AND (attempts = 0))",
+        "schedule PERMISSIVE SELECT TO queue_reader USING ((state = ANY (ARRAY['queued'::text, 'running'::text])) AND (due <= now()))",
+        "stop_jobs PERMISSIVE ALL TO queue_guard USING (state = ANY (ARRAY['queued'::text, 'running'::text])) CHECK ((state = 'paused'::text) AND (lease IS NULL) AND (failure = 'access_changed'::text))"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER record_state AFTER INSERT OR UPDATE ON jobs.outbox FOR EACH ROW EXECUTE FUNCTION jobs.transition()"
+      ]
+    },
+    {
+      "name": "jobs.receipt",
+      "scope": "job",
+      "grants": [
+        "job_user INSERT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, event_id) REFERENCES jobs.outbox(workspace_id, id)"
+      ],
+      "policies": [
+        "record PERMISSIVE INSERT TO job_user CHECK ((workspace_id = current_setting('app.tenant_id'::text, true)) AND (consumer = current_setting('app.job_name'::text, true)) AND (EXISTS ( SELECT\n   FROM jobs.outbox o\n  WHERE ((o.workspace_id = receipt.workspace_id) AND (o.id = receipt.event_id) AND (o.state = 'running'::text) AND ((o.lease)::text = current_setting('app.lease'::text, true)) AND (o.due > clock_timestamp()) AND jobs.allowed(o.actor_id, o.workspace_id)))))"
+      ]
+    }
+  ],
+  "functions": {
+    "crm.has_access(text,text)": {
+      "owner": "access_user",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "app_user"
+      ],
+      "digest": "c0a2a10247961925d500a0deb0c066a6149e5352aa4d2954464611a29b510427"
+    },
+    "crm.may_provision(text)": {
+      "owner": "access_user",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "provision_user"
+      ],
+      "digest": "f97600b971b881ed5705e8e332d094dd95ff4c3f181fc37835fedc6fc3509aa8"
+    },
+    "crm.record_action(text)": {
+      "owner": "access_user",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "app_user"
+      ],
+      "digest": "5c35ff149339f216fbcfe0467a0809e797b37d4b765ae77e4365f31d65e8ca70"
+    },
+    "crm.session_scope(text)": {
+      "owner": "access_user",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "app_user"
+      ],
+      "digest": "bf7301215d96f9c9f0d8320574e39b1f01f9c50315b5287fd1d208c4a38c3819"
+    },
+    "crm.support_allowed(text)": {
+      "owner": "access_user",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "support_viewer"
+      ],
+      "digest": "d6b43ec0b9dd26a6de5e244bb412b177a6ce41d7325e84c2f781294f3577ffa5"
+    },
+    "iam.approver(text)": {
+      "owner": "migration",
+      "definer": false,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "access_user"
+      ],
+      "digest": "213edf1ba671db1b654706fc1bbac8f13c02603950586267b0749b66a0263e3e"
+    },
+    "iam.owns_agency(text)": {
+      "owner": "migration",
+      "definer": false,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "access_user"
+      ],
+      "digest": "0d8824972dfb4b2ce807689f45c46483d8f26b43991bc4e49220c134a65d2d60"
+    },
+    "iam.reject_support_member()": {
+      "owner": "migration",
+      "definer": false,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "PUBLIC"
+      ],
+      "digest": "5ba40e5851fce0cd302f497aba432d5c068d81750dcd4fc82d0403e06e6d0d65"
+    },
+    "iam.support_owner(text,uuid)": {
+      "owner": "migration",
+      "definer": false,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "access_user"
+      ],
+      "digest": "8823dfa269b22fda7880130fd3407dd1ce8d629744f9af92a87a4014059f7be1"
+    },
+    "iam.suspend_staff()": {
+      "owner": "migration",
+      "definer": false,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "PUBLIC"
+      ],
+      "digest": "9c322dc7e3270d6582c8f1d3c59870e25ccd54c1b16a8a734f2a12a606021d2e"
+    },
+    "jobs.allowed(uuid,text)": {
+      "owner": "queue_reader",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "job_user"
+      ],
+      "digest": "0204af17319e6c36aa7c0d589290e38455830ac646bed964a3c7ee7a5b88db9c"
+    },
+    "jobs.next_workspace()": {
+      "owner": "queue_reader",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [
+        "job_user"
+      ],
+      "digest": "45829119be98e5837174e4ec318ab92cfa8200f676b8d151fd6e498f420ffe69"
+    },
+    "jobs.suspend()": {
+      "owner": "queue_guard",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [],
+      "digest": "cf6ff78feac25084ff3b51106c664cb230ac035a9690f35d8b2fdbaed32fcd3e"
+    },
+    "jobs.transition()": {
+      "owner": "queue_guard",
+      "definer": true,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [],
+      "digest": "cda5e1c07c4477b930e9f733592a105b6e430f75c53cc69e8b6d82f479ae5c1d"
+    }
+  },
+  "roles": {
+    "access_user": [],
+    "app_user": [],
+    "groovy_app": [
+      "app_user"
+    ],
+    "groovy_identity": [
+      "access_user",
+      "app_user",
+      "provision_user",
+      "support_viewer"
+    ],
+    "groovy_worker": [
+      "job_user"
+    ],
+    "job_user": [],
+    "provision_user": [],
+    "queue_guard": [],
+    "queue_reader": [],
+    "support_viewer": []
+  }
+}
