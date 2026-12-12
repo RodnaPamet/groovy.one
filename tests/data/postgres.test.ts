@@ -1,3 +1,4 @@
+import { claim, finish } from "../../src/server/jobs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -113,6 +114,23 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
   const ids = ["studio", second.workspaceId, "harbor", third.workspaceId];
   for (const id of ids)
     await store.execute(token, id, "POST", { name: "Probe " + id });
+  const worker2 = postgres(workerUrl, 1);
+  t.after(() => worker2.close());
+  const leases = await Promise.all([claim(worker), claim(worker2)]);
+  assert.ok(leases[0] && leases[1]);
+  assert.notEqual(leases[0].id, leases[1].id);
+  const concurrent = await Promise.all([
+    finish(worker, leases[0], "done"),
+    finish(worker2, leases[0], "done"),
+  ]);
+  assert.deepEqual(concurrent.sort(), [false, true]);
+  await root.exec("UPDATE iam.account SET disabled=true");
+  await root.exec("UPDATE iam.account SET disabled=false");
+  assert.equal(await finish(worker, leases[1], "done"), false);
+  assert.equal(await claim(worker), undefined);
+  await assert.rejects(worker.query("SELECT * FROM crm.contact"), {
+    code: "42501",
+  });
   const membership = (await store.manage(token, "studio", "team", {
     action: "invite",
     email: "rep@example.test",
@@ -130,7 +148,7 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
     status: 401,
   });
   const tables = await root.query<{ name: string; forced: boolean }>(
-    `SELECT nspname||'.'||relname AS name,relrowsecurity AND relforcerowsecurity AS forced FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE nspname IN ('crm','iam') AND relkind IN ('r','p','v','m')`,
+    `SELECT nspname||'.'||relname AS name,relrowsecurity AND relforcerowsecurity AS forced FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE nspname IN ('crm','iam','jobs') AND relkind IN ('r','p','v','m')`,
   );
   const directory = [
     "account",

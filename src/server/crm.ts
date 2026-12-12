@@ -59,7 +59,7 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
     return { workspaceId, workspaces, stages, contacts: rows.map((row) => decode(row, crypto)) };
   }
 
-  async function save(input: ContactInput | ContactUpdate, createdAt = new Date()) {
+  async function save(input: ContactInput | ContactUpdate, createdAt = new Date(), actor?: string) {
     let previous: Contact | undefined;
     if ("id" in input) {
       // Lock the aggregate root before updating its deal or writing history.
@@ -120,6 +120,16 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
           (workspace_id, opportunity_id, version, from_stage, to_stage, changed_at)
         VALUES ($1,$2,$3,$4,$5,$6)`,
         [workspaceId, opportunityId, version, deal?.stageId ?? null, stage, createdAt.toISOString()]);
+    }
+    // Seed imports use no actor and do not produce live events.
+    if (actor) {
+      const events = [previous ? "contact.updated" : "contact.created"];
+      if (deal?.stageId !== stage) events.push("opportunity.stage_entered");
+      for (const kind of events) await tx.query(
+        `INSERT INTO jobs.outbox(workspace_id,kind,contact_id,opportunity_id,revision,actor_id,request_id)
+        VALUES ($1,$2,$3,$4,$5,$6,current_setting('app.request_id')::uuid)`,
+        [workspaceId, kind, id, opportunityId, version, actor],
+      );
     }
   }
   return { save, snapshot };

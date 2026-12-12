@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Building2,
   LogOut,
+  Activity,
   Plug,
   UsersRound,
   Menu,
@@ -25,6 +26,7 @@ import { MobileNavDrawer } from "@/components/layout/MobileNavDrawer";
 import { Button } from "@inflect/ui/components/ui/button";
 import Portfolio from "@/features/agency/Portfolio";
 import SignIn from "@/features/access/SignIn";
+import Operations from "./Operations";
 import Team from "@/features/access/Team";
 import Integrations from "@/features/integrations/Integrations";
 import { request, messageFor, AccessError } from "@/features/access/request";
@@ -47,6 +49,7 @@ const pages = [
   { id: "creative", name: "Creative Studio", icon: Video },
   { id: "clients", name: "Clients", icon: Building2 },
   { id: "team", name: "Team", icon: UsersRound },
+  { id: "operations", name: "Operations", icon: Activity },
   { id: "integrations", name: "Integrations", icon: Plug },
 ] as const;
 type Page = (typeof pages)[number]["id"];
@@ -341,7 +344,7 @@ function Client({
     </Button>
   );
   const views = pages.filter((v) => {
-    if (v.id === "integrations" || v.id === "team")
+    if (v.id === "operations" || v.id === "integrations" || v.id === "team")
       return workspace.role === "admin";
     if (v.id === "creative") return canEdit;
     return true;
@@ -556,6 +559,9 @@ function Client({
             change={change}
             onDenied={onDenied}
           />
+        )}
+        {page === "operations" && (
+          <Operations id={workspace.id} name={workspace.name} />
         )}
         {page === "team" && (
           <Team

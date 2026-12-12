@@ -78,7 +78,8 @@ function json(data: unknown, status: number) {
   });
 }
 
-type Area = "staff" | "portfolio" | "crm" | "session" | "team" | "integrations";
+type Area =
+  "jobs" | "staff" | "portfolio" | "crm" | "session" | "team" | "integrations";
 export async function handleCrm(
   request: Request,
   getStore: () => Promise<CrmStore> = demoStore,

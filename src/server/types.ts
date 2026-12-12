@@ -55,3 +55,13 @@ export interface Database extends Transaction {
   close(): Promise<void>;
   readonly closed: boolean;
 }
+
+export type JobSummary = {
+  id: string;
+  kind: "contact.created" | "contact.updated" | "opportunity.stage_entered";
+  state: "queued" | "running" | "done" | "paused" | "dead";
+  failure: "access_changed" | "temporary" | "permanent" | "lease_expired" | null;
+  attempts: number;
+  generation: number;
+  createdAt: string;
+};

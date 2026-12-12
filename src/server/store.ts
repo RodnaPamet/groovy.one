@@ -6,6 +6,7 @@ import type { Database, Transaction } from "./types";
 import { postgres, checkLogin } from "./postgres";
 import { digest } from "./credentials";
 import { audit, profile, sessionRequest } from "./identity";
+import { operations } from "./jobs";
 import { staffRequest } from "./staff";
 import { team } from "./team";
 import { integrations } from "./integrations";
@@ -26,6 +27,7 @@ export async function bootstrap(db: Database, key: Buffer) {
     ["iam.agency_owner", "004-portfolio.sql"],
     ["iam.staff", "005-staff.sql"],
     ["crm.session_scope(text)", "006-pools.sql"],
+    ["jobs.outbox", "007-outbox.sql"],
   ]) {
     const check = await db.query<{ pending: boolean }>(
       table.includes("(")
@@ -224,7 +226,7 @@ function createStore(
   async function manage(
     token: string,
     id: string,
-    area: "team" | "integrations",
+    area: "team" | "integrations" | "jobs",
     body?: unknown,
   ) {
     return inWorkspace(
@@ -232,6 +234,7 @@ function createStore(
       token,
       id,
       async (tx, scope) => {
+        if (area === "jobs") return operations(tx, id, body);
         if (area === "team") {
           await tx.exec("SET LOCAL ROLE access_user");
           const direct = await team(tx, identity, id, scope.actor, body);
@@ -292,6 +295,8 @@ function createStore(
               method === "POST"
                 ? validateContact(body, false)
                 : validateContact(body, true),
+              new Date(),
+              scope.actor,
             );
           return repository.snapshot(scope.workspaces);
         },

@@ -43,6 +43,10 @@ For a single direct invitation, open [Team](docs/screens/team.png) and invite a 
 
 Open [Integrations](docs/screens/integrations.png) as the owner to set up a simulated Higgsfield account or Scenario project. The app generates dummy credentials. Test the local binding, rotate the sample keys, pause, resume or disconnect, then review its activity. Real provider credentials are unsupported. Studio simulations run independently of these settings.
 
+### Inspect background jobs
+
+As a client admin, open **Operations** after creating or editing a contact. The [worker guide](docs/verification/jobs.md) covers PostgreSQL processing, paused jobs and safe retries. The embedded demo records queued events only.
+
 ### Explore the sales workflow
 
 1. Choose a client in the top bar. The sample clients are **Forma Studio** and **Harbor Dental**. Switch the overview between deal counts and amounts, then select a stage to see its contacts.
@@ -58,7 +62,7 @@ The Creative Studio illustration is a local preview. Sample prices are illustrat
 - [PGlite](https://pglite.dev/) persists PostgreSQL data in `.data/pgdata`. Use a single server process per directory. Set `GROOVY_DATA_DIR` to a separate empty directory for a fresh demo. Keep it outside any public directory.
 - [CRM](db/001-crm.sql), [identity](db/002-access.sql), [integration](db/003-integrations.sql), [portfolio](db/004-portfolio.sql), [staff](db/005-staff.sql) and [pool](db/006-pools.sql) migrations run automatically in the embedded demo. Seven client data tables enforce row-level security under `app_user`. The transaction binds the workspace, user, session and request. A separate restricted role handles identity data. Composite keys prevent cross-workspace references. Version checks reject stale edits and stage changes are recorded in the same transaction.
 - [Field encryption](src/server/protection.ts) uses AES-256-GCM for contact text and deal titles. It binds ciphertext to a workspace, row and field. A separate HMAC key supports duplicate email checks within a workspace. Stages, amounts and relational metadata remain queryable. By default the local master key is stored beside the database in `.data/master.key`. To store the key separately, configure [`GROOVY_MASTER_KEY_FILE`](docs/verification/agency-onboarding.md#key-storage-and-recovery) before startup. Keep both private. Losing that key makes the encrypted fields unreadable.
-- Production work includes managed key storage and rotation, restore drills, managed identity and recovery, live provider grants, budget reservations, durable jobs and protected media storage. See [data protection](docs/agency-crm/data-protection.md) and [video delivery](docs/agency-crm/video.md).
+- Production work includes managed key storage and rotation, restore drills, managed identity and recovery, live provider grants, budget reservations and protected media storage. See [data protection](docs/agency-crm/data-protection.md) and [video delivery](docs/agency-crm/video.md).
 
 ## Verify a change
 
