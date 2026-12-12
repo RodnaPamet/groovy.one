@@ -24,7 +24,9 @@ On later runs use `npm run dev` and sign in. Each authenticator code works once.
 
 ### Manage clients and teammates
 
-Open [Clients](docs/screens/clients.png) to search your authorized workspaces. Switching clients updates the URL and clears the previous client’s transient state. Agency owners can use [**New client**](docs/screens/new-client-phone.png) to add an [empty workspace](docs/screens/welcome-phone.png) to an agency they own. **New agency** creates another agency and its first client under the same owner. Each new workspace starts with five pipeline stages, a single admin and no contacts or provider connections.
+Open [Clients](docs/screens/clients.png) to search your authorized workspaces. Each tab keeps its own [workspace and page](docs/verification/navigation.md). Switching clients opens the new overview. Back and Forward restore the page after checking access. Save drafts before switching, as filters and unsaved changes are cleared.
+
+Agency owners can use [**New client**](docs/screens/new-client-phone.png) to add an [empty workspace](docs/screens/welcome-phone.png) to an agency they own. **New agency** creates another agency and its first client under the same owner. Each new workspace starts with five pipeline stages, a single admin and no contacts or provider connections.
 
 To enroll a **different owner**, run `npm run setup:agency` after the first owner exists. Give the new owner the one-time code privately. In a separate browser profile, use the code within 30 minutes to create a new account, agency and first client. Each owner needs a separate email and authenticator enrollment. This code grants no access to previous clients. See [onboarding and key management](docs/verification/agency-onboarding.md) for upgrades, tests and limitations.
 

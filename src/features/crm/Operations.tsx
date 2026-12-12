@@ -1,8 +1,9 @@
 "use client";
+import { useActionSignal } from "@/features/access/useActionSignal";
 import { useEffect, useState } from "react";
 import { RefreshCw, ContactRound, Milestone } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
-import { request, messageFor } from "@/features/access/request";
+import { AccessError, request, messageFor } from "@/features/access/request";
 import type { JobSummary } from "@/server/types";
 import s from "./Operations.module.css";
 
@@ -24,7 +25,19 @@ const states = {
   dead: "Failed",
   running: "Running",
 };
-export default function Operations({ id, name }: { id: string; name: string }) {
+function denied(e: unknown) {
+  return e instanceof AccessError && (e.status === 401 || e.status === 403);
+}
+export default function Operations({
+  id,
+  name,
+  onDenied,
+}: {
+  id: string;
+  name: string;
+  onDenied: () => void;
+}) {
+  const begin = useActionSignal();
   const [rows, setRows] = useState<JobSummary[]>();
   const [error, setError] = useState("");
   const [review, setReview] = useState<string>();
@@ -42,30 +55,37 @@ export default function Operations({ id, name }: { id: string; name: string }) {
       .catch((e) => {
         if (!controller.signal.aborted) {
           setRows(undefined);
-          setError(messageFor(e));
+          if (denied(e)) onDenied();
+          else setError(messageFor(e));
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [url, refresh]);
+  }, [url, refresh, onDenied]);
   async function retry(job: JobSummary) {
     setBusy(true);
     setError("");
+    const signal = begin();
     try {
-      setRows(
-        await request<JobSummary[]>(url, {
+      const result = await request<JobSummary[]>(
+        url,
+        {
           id: job.id,
           generation: job.generation,
-        }),
+        },
+        signal,
       );
+      if (!signal.aborted) setRows(result);
     } catch (e) {
+      if (signal.aborted) return;
       setRows(undefined);
-      setError(messageFor(e));
+      if (denied(e)) onDenied();
+      else setError(messageFor(e));
     } finally {
       setReview(undefined);
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   return (

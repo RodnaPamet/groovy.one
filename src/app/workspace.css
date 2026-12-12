@@ -745,6 +745,13 @@ aside[data-collapsed="true"] .demo-note {
 .groovy-find > div {
   padding: 14px;
 }
+.groovy-find .find-context {
+  overflow-wrap: anywhere;
+  padding: 2px 8px 8px;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 600;
+}
 .groovy-find label {
   padding: 6px 8px 14px;
   border-bottom: 1px solid var(--line);

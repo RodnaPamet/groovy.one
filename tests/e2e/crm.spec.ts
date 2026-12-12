@@ -46,6 +46,8 @@ test("a contact and its opportunity survive edits, stage changes and switching c
   await stage.selectOption("won");
   await expect(stage).toHaveValue("won");
   await page.reload();
+  await expect(stage).toHaveValue("won");
+  await button(page, "Overview").click();
   await expect(button(page, "Won $66,847.75")).toBeVisible();
   await page.keyboard.press("Control+k");
   await page.getByLabel("Search contacts and pages").fill("robin demo");
@@ -136,8 +138,13 @@ test("Clients search opens a scoped URL and Back restores the previous client", 
   await expect(page).toHaveURL("/?workspace=harbor");
   await expect(page.getByText("Emma Rose", { exact: true })).toBeVisible();
   await page.goBack();
+  await expect(page).toHaveURL("/?workspace=studio&view=clients");
+  await expect(search).toHaveValue("");
+  await expect(
+    page.getByLabel("Client workspace", { exact: true }),
+  ).toHaveValue("studio");
+  await page.goBack();
   await expect(page).toHaveURL("/?workspace=studio");
-  await expect(page.getByLabel("Client workspace")).toHaveValue("studio");
   await expect(page.getByText("Maya Brooks", { exact: true })).toBeVisible();
   await expect(page.getByText("Emma Rose", { exact: true })).toHaveCount(0);
 });

@@ -20,7 +20,7 @@ import {
 import type { Integration } from "@/server/integrations";
 import s from "./Integrations.module.css";
 
-type Props = { workspaceId: string; onDenied: () => void };
+type Props = { workspaceId: string; workspaceName: string; onDenied: () => void };
 type Action = Integration["history"][number]["action"];
 type Send = (data: Record<string, unknown>) => void;
 const events: Record<Action, string> = {
@@ -42,7 +42,7 @@ const stamp = (value: string) =>
     timeStyle: "short",
   });
 
-function Connection({ item, send, busy }: { item: Integration; send: Send; busy: boolean }) {
+function Connection({ item, send, busy, workspaceName }: { workspaceName: string; item: Integration; send: Send; busy: boolean }) {
   const [dialog, setDialog] = useState<"connect" | "rotate" | "disconnect">();
   const [target, setTarget] = useState("primary-1024");
   const isScenario = item.provider === "scenario";
@@ -109,6 +109,7 @@ function Connection({ item, send, busy }: { item: Integration; send: Send; busy:
             act(dialog);
           }}
         >
+          <strong className="break-words">{workspaceName}</strong>
           {dialog === "connect" && (
             <>
               <label>
@@ -219,7 +220,7 @@ function Connection({ item, send, busy }: { item: Integration; send: Send; busy:
   );
 }
 
-function Catalogue({ workspaceId, onDenied }: Props) {
+function Catalogue({ workspaceId, workspaceName, onDenied }: Props) {
   const [items, setItems] = useState<Integration[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState("");
@@ -280,7 +281,7 @@ function Catalogue({ workspaceId, onDenied }: Props) {
       <header className="groovy-head">
         <div>
           <h1 id="registry-title">Provider connections</h1>
-          <p>Manage video integrations for this workspace.</p>
+          <p>Manage video integrations for {workspaceName}.</p>
         </div>
         <Button variant="secondary" disabled={busy} icon={<RefreshCw />} onClick={() => request()}>
           Refresh
@@ -301,7 +302,7 @@ function Catalogue({ workspaceId, onDenied }: Props) {
       <div className={s.grid} aria-busy={busy} aria-live="polite">
         {busy && !items.length && <p role="status">Loading connections…</p>}
         {items.map((item) => (
-          <Connection key={item.provider + "-" + item.revision} item={item} busy={busy} send={request} />
+          <Connection key={item.provider + "-" + item.revision} item={item} workspaceName={workspaceName} busy={busy} send={request} />
         ))}
       </div>
       <p className={s.footer}>

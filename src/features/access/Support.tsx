@@ -1,4 +1,5 @@
 "use client";
+import { useActionSignal } from "@/features/access/useActionSignal";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ShieldCheck, ArrowRight, LogOut } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
@@ -84,18 +85,26 @@ function GrantPanel({
       controller.abort();
     };
   }, [workspace]);
+  const begin = useActionSignal();
   async function send(cmd: object, form?: HTMLFormElement) {
     setBusy(true);
     setError("");
     setNotice("");
+    const signal = begin();
     try {
-      setGrants(await request<SupportGrant[]>(endpoint, { ...cmd, workspace }));
+      const grants = await request<SupportGrant[]>(
+        endpoint,
+        { ...cmd, workspace },
+        signal,
+      );
+      if (signal.aborted) return;
+      setGrants(grants);
       setNotice(form ? "Read-only access approved." : "Access revoked.");
       form?.reset();
     } catch (reason) {
-      setError(messageFor(reason));
+      if (!signal.aborted) setError(messageFor(reason));
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
   function approve(e: FormEvent<HTMLFormElement>) {

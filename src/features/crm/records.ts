@@ -4,6 +4,7 @@ import type {
   ContactInput,
   ContactUpdate,
   CrmData,
+  Workspace,
 } from "@/server/types";
 
 export const money = (amount: number) =>
@@ -35,13 +36,11 @@ export const matches = (c: Contact, q: string) =>
   ].some((field) => field.toLowerCase().includes(q.trim().toLowerCase()));
 
 export async function records(
-  workspace: string,
-  change?: ContactInput | ContactUpdate,
-  signal?: AbortSignal,
+  workspace: Workspace,
+  change: ContactInput | ContactUpdate | undefined,
+  signal: AbortSignal,
 ): Promise<CrmData> {
-  const url =
-    "/api/crm" +
-    (workspace ? "?workspace=" + encodeURIComponent(workspace) : "");
+  const url = "/api/crm?workspace=" + encodeURIComponent(workspace.id);
   const response = await fetch(url, {
     method: !change ? "GET" : "id" in change ? "PATCH" : "POST",
     headers: change ? { "Content-Type": "application/json" } : {},
@@ -56,5 +55,14 @@ export async function records(
       result.code,
       result.error || "Unable to load records",
     );
+  const scope = (result as CrmData).workspaces.find(
+    (w) => w.id === workspace.id,
+  );
+  if (
+    result.workspaceId !== workspace.id ||
+    scope?.agencyId !== workspace.agencyId ||
+    scope.role !== workspace.role
+  )
+    throw new AccessError(403, "SCOPE_CHANGED", "Workspace access changed.");
   return result;
 }

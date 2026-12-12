@@ -108,8 +108,12 @@ test("agency roles on a phone and direct invitations on desktop stay independent
     ).toBe(403);
     await member.reload();
     await expect(
-      member.getByRole("heading", { name: "Sales overview" }),
+      member.getByRole("heading", { name: "Clients" }),
     ).toBeVisible();
+    await expect(
+      member.getByRole("button", { name: /Harbor Dental/ }),
+    ).toHaveCount(0);
+    await button(member, "Overview").click();
     await expect(button(member, "Add contact")).toHaveCount(0);
     await expect(
       member.getByLabel("Client workspace", { exact: true }).locator("option"),
@@ -131,13 +135,17 @@ test("agency roles on a phone and direct invitations on desktop stay independent
     await owner.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await owner.setViewportSize({ width: 1280, height: 850 });
-    await owner.getByLabel("Client workspace", { exact: true }).selectOption("harbor");
+    await owner
+      .getByLabel("Client workspace", { exact: true })
+      .selectOption("harbor");
     await button(owner, "Team").click();
     await expect(
       owner.getByRole("region", { name: "Agency assignments" }),
     ).toContainText(email);
     await member.reload();
-    await member.getByLabel("Client workspace", { exact: true }).selectOption("harbor");
+    await member
+      .getByLabel("Client workspace", { exact: true })
+      .selectOption("harbor");
     await expect(button(member, "Add contact")).toBeVisible();
     expect(await member.pageErrors()).toEqual([]);
     expect(await owner.pageErrors()).toEqual([]);
