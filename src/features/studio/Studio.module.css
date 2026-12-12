@@ -76,6 +76,18 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.providers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr)); }
+.panel > p, .pilot { margin-top: 16px; }
+.pilot {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--brand-subtle);
+}
+
 .panel label, .panel legend {
   display: block;
   font-weight: 550;
@@ -267,7 +279,7 @@
 }
 @container studio (max-width: 455px) {
   .inputs { grid-template-columns: minmax(0, 1fr); }
-  .providers { gap: 8px; }
+  .providers { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .panel .provider { padding: 9px; }
   .provider b svg { display: none; }
   .provider small { font-size: 11px; }
@@ -275,7 +287,4 @@
   .panel button, .swatch { min-height: 44px; }
   .panel .mainAction { width: 100%; min-height: 44px; }
   .actions { justify-content: center; }
-}
-@container studio (max-width: 320px) {
-  .providers { grid-template-columns: minmax(0, 1fr); }
 }

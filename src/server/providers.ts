@@ -1,18 +1,20 @@
 import { z } from "zod";
 
-export const provider = z.enum(["higgsfield", "scenario"]);
+export const provider = z.enum(["higgsfield", "scenario", "runway"]);
 export type Provider = z.infer<typeof provider>;
 export type Capability = "local_probe" | "send" | "sync" | "paid_render";
 const demoRef = z.string().regex(/^demo-[a-zA-Z0-9_-]{5,64}$/);
-export const credentials = z.strictObject({
-  keyId: demoRef,
-  secret: z.string().regex(/^demo-[a-zA-Z0-9_-]{16,128}$/),
-});
+const demoSecret = z.string().regex(/^demo-[a-zA-Z0-9_-]{16,128}$/);
+const pair = z.strictObject({ keyId: demoRef, secret: demoSecret });
+const token = z.strictObject({ apiKey: demoSecret });
 
 type Definition = {
   id: Provider;
   name: string;
-  config: z.ZodType<{ account: string } | { project: string }>;
+  config: z.ZodType<
+    { account: string } | { project: string } | { organization: string }
+  >;
+  credentials: typeof pair | typeof token;
   capabilities: readonly Capability[];
 };
 
@@ -35,12 +37,21 @@ export const resolveProvider = providerRegistry([
     id: "higgsfield",
     name: "Higgsfield",
     config: z.strictObject({ account: demoRef }),
+    credentials: pair,
     capabilities: ["local_probe"],
   },
   {
     id: "scenario",
     name: "Scenario",
     config: z.strictObject({ project: demoRef }),
+    credentials: pair,
+    capabilities: ["local_probe"],
+  },
+  {
+    id: "runway",
+    name: "Runway",
+    config: z.strictObject({ organization: demoRef }),
+    credentials: token,
     capabilities: ["local_probe"],
   },
 ]);

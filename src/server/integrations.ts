@@ -7,7 +7,6 @@ import { CrmError } from "./validation";
 import {
   boundedProbe,
   canRun,
-  credentials,
   provider,
   resolveProvider,
   type Provider,
@@ -23,13 +22,13 @@ const commands = z.discriminatedUnion("action", [
     provider,
     revision,
     config: z.unknown(),
-    credentials: credentials.optional(),
+    credentials: z.unknown().optional(),
   }),
   z.strictObject({
     action: z.literal("rotate"),
     provider,
     revision,
-    credentials: credentials.optional(),
+    credentials: z.unknown().optional(),
   }),
   z.strictObject({
     action: z.enum(["probe", "pause", "resume", "disconnect"]),
@@ -117,8 +116,21 @@ async function snapshot(
   });
 }
 
-function demoCredentials() {
-  return { keyId: "demo-" + randomUUID(), secret: "demo-" + randomUUID() };
+function checkedCredentials(provider: Provider, supplied: unknown) {
+  if (supplied === undefined) {
+    const secret = "demo-" + randomUUID();
+    return provider === "runway"
+      ? { apiKey: secret }
+      : { keyId: "demo-" + randomUUID(), secret };
+  }
+  const parsed = resolveProvider(provider).credentials.safeParse(supplied);
+  if (!parsed.success) invalid();
+  return parsed.data;
+}
+
+// Each strict provider schema has exactly one target reference.
+function targetReference(config: Record<string, string>) {
+  return Object.values(config)[0];
 }
 
 function readSettings(row: Locked, crypto: WorkspaceCrypto) {
@@ -134,10 +146,10 @@ function readSettings(row: Locked, crypto: WorkspaceCrypto) {
     const config = resolveProvider(row.provider).config.parse(
       open("config", row.config_enc),
     );
-    credentials.parse(
+    resolveProvider(row.provider).credentials.parse(
       open("credentials." + row.credential_revision, row.credentials_enc),
     );
-    const target = "account" in config ? config.account : config.project;
+    const target = targetReference(config);
     return { provider: row.provider, offline: target === "demo-offline-5030" };
   } catch {
     return null;
@@ -207,8 +219,7 @@ async function change(
       health = "unchecked";
       const parsed = resolveProvider(cmd.provider).config.safeParse(cmd.config);
       if (!parsed.success) invalid();
-      const ref =
-        "account" in parsed.data ? parsed.data.account : parsed.data.project;
+      const ref = targetReference(parsed.data);
       const binding = randomUUID();
       await tx.query(
         `UPDATE crm.integration SET revision=$3, state=CASE WHEN state='paused' THEN 'paused' ELSE 'ready' END, owner_id=$4,
@@ -225,7 +236,7 @@ async function change(
           seal(
             binding,
             "credentials." + next,
-            cmd.credentials ?? demoCredentials(),
+            checkedCredentials(cmd.provider, cmd.credentials),
           ),
         ],
       );
@@ -242,7 +253,7 @@ async function change(
           seal(
             row.binding_id,
             "credentials." + next,
-            cmd.credentials ?? demoCredentials(),
+            checkedCredentials(cmd.provider, cmd.credentials),
           ),
         ],
       );
@@ -305,7 +316,7 @@ async function change(
   );
 }
 
-type Scope = <T>(
+export type IntegrationScope = <T>(
   action: string,
   use: (tx: Transaction, actor: string, crypto: WorkspaceCrypto) => Promise<T>,
 ) => Promise<T>;
@@ -340,7 +351,7 @@ async function active(
 }
 
 export async function integrations(
-  scope: Scope,
+  scope: IntegrationScope,
   workspaceId: string,
   body?: unknown,
   transport?: LocalTransport,

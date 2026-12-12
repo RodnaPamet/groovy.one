@@ -165,6 +165,11 @@
 .footer {
   font-size: 12px;
 }
+@container connections (min-width: 1050px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @container connections (max-width: 765px) {
   .grid {
     grid-template-columns: minmax(0, 1fr);

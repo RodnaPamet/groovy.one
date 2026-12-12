@@ -227,7 +227,7 @@ test("agency owners can provision isolated clients through the portfolio route",
     assert.equal(members[0].email, initial.email);
     assert.equal(members[0].role, "admin");
     const providers = await ok(await integrations.GET(request("integrations?workspace=" + id, admin)));
-    assert.equal(providers.length, 2);
+    assert.equal(providers.length, 3);
     for (const integration of providers) {
       assert.equal(integration.state, "disconnected");
       assert.equal(integration.revision, 0);

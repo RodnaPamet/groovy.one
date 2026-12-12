@@ -10,6 +10,7 @@ import { supportRequest } from "./support";
 import { operations } from "./jobs";
 import { staffRequest } from "./staff";
 import { team } from "./team";
+import { runwayRequest } from "./runway";
 import { integrations } from "./integrations";
 import type { Workspace } from "./types";
 import { crmRepository } from "./crm";
@@ -67,6 +68,17 @@ export async function bootstrap(db: Database, key: Buffer) {
       await tx.exec(
         await readFile(
           path.join(process.cwd(), "db", "010-integration-probes.sql"),
+          "utf8",
+        ),
+      );
+    }
+    const runway = await tx.query(
+      "SELECT FROM pg_constraint WHERE conrelid='crm.integration'::regclass AND conname='integration_provider_v11'",
+    );
+    if (!runway.rows.length) {
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "011-runway.sql"),
           "utf8",
         ),
       );
@@ -260,11 +272,12 @@ function createStore(
   async function manage(
     token: string,
     id: string,
-    area: "team" | "integrations" | "jobs",
+    area: "team" | "integrations" | "runway" | "jobs",
     body?: unknown,
   ) {
-    if (area === "integrations") {
-      return integrations(
+    if (area === "integrations" || area === "runway") {
+      const handle = area === "runway" ? runwayRequest : integrations;
+      return handle(
         (action, use) =>
           inWorkspace(
             app,

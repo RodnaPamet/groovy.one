@@ -34,6 +34,7 @@ test("local video registry isolates clients, seals secrets, guards revisions and
   await db.exec(await readFile("db/003-integrations.sql", "utf8"));
 
   await db.exec(await readFile("db/010-integration-probes.sql", "utf8"));
+  await db.exec(await readFile("db/011-runway.sql", "utf8"));
   function run(
     body?: unknown,
     tenant = "a",
@@ -73,18 +74,30 @@ test("local video registry isolates clients, seals secrets, guards revisions and
     provider: "scenario",
     config: { project: "demo-project-beta" },
   };
+  const runway = {
+    ...connect,
+    provider: "runway",
+    config: { organization: "demo-private-9812" },
+    credentials: { apiKey: "demo-private-runway-key" },
+  };
   const initial = await run();
   assert.deepEqual(
     initial.map((x) => [x.name, x.mode, x.state, x.revision, x.capabilities]),
     [
       ["Higgsfield", "simulation", "disconnected", 0, ["local_probe"]],
       ["Scenario", "simulation", "disconnected", 0, ["local_probe"]],
+      ["Runway", "simulation", "disconnected", 0, ["local_probe"]],
     ],
   );
   for (const body of [
     null,
     [],
     {},
+    { ...runway, credentials },
+    { ...runway, credentials: null },
+    { ...runway, credentials: { apiKey: "real-key" } },
+    { ...runway, config: scenario.config },
+    { ...connect, credentials: runway.credentials },
     { ...connect, mode: "paid" },
     { ...connect, provider: "custom" },
     { ...connect, actorId: reader },
@@ -402,13 +415,54 @@ test("local video registry isolates clients, seals secrets, guards revisions and
       );
     },
   );
+
+  await t.test(
+    "Runway binds a single encrypted key to one workspace and organization",
+    async () => {
+      const [, , linked] = await run(runway);
+      assert.equal(linked.target, "••••9812");
+      assert.equal((await run(undefined, "b"))[2].revision, 0);
+      const command = (action: string, revision: number) => ({
+        action,
+        revision,
+        provider: "runway",
+      });
+      const checked = (await run(command("probe", 1)))[2];
+      assert.equal(checked.health, "verified");
+      const {
+        rows: [stored],
+      } = await db.query<{
+        credentials_enc: Uint8Array;
+        config_enc: Uint8Array;
+      }>(
+        "SELECT credentials_enc, config_enc FROM crm.integration WHERE provider='runway'",
+      );
+      for (const ciphertext of [stored.credentials_enc, stored.config_enc])
+        assert.ok(!Buffer.from(ciphertext).includes("demo-private"));
+      assert.ok(!JSON.stringify(checked).includes("demo-private"));
+      await assert.rejects(run({ ...command("rotate", 2), credentials }), {
+        code: "INVALID_INTEGRATION",
+      });
+      assert.equal((await run(command("rotate", 2)))[2].health, "unchecked");
+      assert.equal((await run(command("probe", 3)))[2].health, "verified");
+      await run({
+        ...command("reauthorize", 4),
+        config: { organization: "demo-offline-5030" },
+      });
+      assert.equal(
+        (await run(command("probe", 5)))[2].history[0].failure,
+        "unavailable",
+      );
+      assert.equal((await run(command("disconnect", 6)))[2].target, null);
+    },
+  );
 });
 
 test("the registry rejects duplicates and keeps outbound permissions separate", () => {
   const entry = resolveProvider("scenario");
   assert.throws(() => providerRegistry([entry, entry]), /Duplicate/);
   assert.throws(() => providerRegistry([])("scenario"), /Unknown/);
-  for (const id of ["scenario", "higgsfield"] as const) {
+  for (const id of ["scenario", "higgsfield", "runway"] as const) {
     assert.equal(canRun(id, "local_probe"), true);
     for (const action of ["sync", "send", "paid_render"] as const)
       assert.equal(canRun(id, action), false);

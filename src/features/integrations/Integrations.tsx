@@ -6,8 +6,6 @@ import { Card } from "@inflect/ui/components/ui/card";
 import {
   Activity,
   CircleCheck,
-  Clapperboard,
-  Film,
   FlaskConical,
   KeyRound,
   LockKeyhole,
@@ -19,6 +17,7 @@ import {
 } from "lucide-react";
 import { AccessError, useSessionRequest } from "@/features/access/request";
 import type { Failure } from "@/server/providers";
+import { presets } from "@/features/studio/presets";
 import type { Integration } from "@/server/integrations";
 import s from "./Integrations.module.css";
 
@@ -41,7 +40,8 @@ const events: Record<Action, string> = {
 const advice: Record<Failure, string> = {
   invalid_credentials:
     "Credentials could not be verified. Reauthorize this connection.",
-  access_denied: "Access denied. Review the selected account or project.",
+  access_denied:
+    "Access denied. Review the selected account, project or organization.",
   balance: "Balance unavailable. Check the provider account.",
   rate_limited: "Check limit reached. Wait a minute before retrying.",
   unavailable:
@@ -75,14 +75,13 @@ function Connection({
     "connect" | "reauthorize" | "rotate" | "disconnect"
   >();
   const [target, setTarget] = useState("primary-1024");
-  const isScenario = item.provider === "scenario";
-  const label = isScenario ? "Project" : "Account";
+  const { target: field, Icon, model, format } = presets[item.provider];
+  const label = field[0].toUpperCase() + field.slice(1);
   const linked = item.state !== "disconnected";
   const paused = item.state === "paused";
   const failure =
     item.health === "failed" &&
     item.history.find((event) => event.action === "probe")?.failure;
-  const Icon = isScenario ? Film : Clapperboard;
 
   function act(action: Action) {
     send({
@@ -90,7 +89,7 @@ function Connection({
       provider: item.provider,
       revision: item.revision,
       ...((action === "connect" || action === "reauthorize") && {
-        config: { [label.toLowerCase()]: "demo-" + target },
+        config: { [field]: "demo-" + target },
       }),
     });
   }
@@ -104,7 +103,7 @@ function Connection({
         <div className={s.name}>
           <h2>{item.name}</h2>
           <p>
-            {isScenario ? "Veo 3.1 Fast · 16:9" : "Kling 3.0 Standard · 9:16"}
+            {model} · {format}
           </p>
         </div>
         <span className={s.badge} data-state={item.state}>
@@ -156,7 +155,7 @@ function Connection({
           {(dialog === "connect" || dialog === "reauthorize") && (
             <>
               <label>
-                Demo {label.toLowerCase()}
+                Demo {field}
                 <select
                   required
                   value={target}
@@ -164,14 +163,12 @@ function Connection({
                   disabled={busy}
                 >
                   {dialog === "reauthorize" && (
-                    <option value="">Choose a {label.toLowerCase()}</option>
+                    <option value="">
+                      Choose {field === "project" ? "a" : "an"} {field}
+                    </option>
                   )}
-                  <option value="primary-1024">
-                    Primary {label.toLowerCase()} · 1024
-                  </option>
-                  <option value="reserve-4073">
-                    Reserve {label.toLowerCase()} · 4073
-                  </option>
+                  <option value="primary-1024">Primary {field} · 1024</option>
+                  <option value="reserve-4073">Reserve {field} · 4073</option>
                   <option value="offline-5030">Simulate outage · 5030</option>
                 </select>
               </label>
