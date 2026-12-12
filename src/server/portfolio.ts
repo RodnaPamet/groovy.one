@@ -4,7 +4,8 @@ import { z } from "zod";
 import { digest } from "./credentials";
 import { crmRepository } from "./crm";
 import { examples, stages, workspaces } from "./fixtures";
-import { workspaceCrypto, type WorkspaceCrypto } from "./protection";
+import { loadWorkspaceKey, provisionKeys } from "./workspace-keys";
+import type { WorkspaceCrypto } from "./protection";
 import type { Session } from "./types";
 import { CrmError } from "./validation";
 
@@ -96,6 +97,7 @@ async function grantAdmin(
 async function createClient(
   tx: Transaction,
   crypto: WorkspaceCrypto,
+  key: Buffer,
   user: Owner,
   agencyId: string,
   clientName: string,
@@ -107,6 +109,7 @@ async function createClient(
   );
   await tx.exec("SET LOCAL ROLE provision_user");
   await tx.query("INSERT INTO crm.workspace VALUES ($1,$2)", [id, clientName]);
+  await provisionKeys(tx, key, id);
   for (const [position, stage] of stages.entries()) {
     await tx.query("INSERT INTO crm.stage VALUES ($1,$2,$3,$4)", [
       id,
@@ -159,9 +162,9 @@ export async function initializeOwner(
       invalid();
     await assignOwner(tx, user.id, "primary");
     for (const { id, name } of workspaces) {
-      await createClient(tx, crypto, user, "primary", name, id);
+      await createClient(tx, crypto, key, user, "primary", name, id);
       await tx.exec("SET LOCAL ROLE app_user");
-      const repository = crmRepository(tx, id, workspaceCrypto(key, id));
+      const repository = crmRepository(tx, id, await loadWorkspaceKey(tx, key, id, "records"));
       const now = Date.now();
       for (const [i, contact] of examples(id).entries()) {
         await repository.save(contact, new Date(now - (i * 34 + 1) * 3600000));
@@ -182,12 +185,13 @@ export async function initializeOwner(
   } else {
     agencyId = await createAgency(tx, user.id, agencyName);
   }
-  await createClient(tx, crypto, user, agencyId, clientName);
+  await createClient(tx, crypto, key, user, agencyId, clientName);
 }
 
 export async function provision(
   tx: Transaction,
   crypto: WorkspaceCrypto,
+  key: Buffer,
   user: Session,
   body: unknown,
 ) {
@@ -244,6 +248,7 @@ export async function provision(
   const workspaceId = await createClient(
     tx,
     crypto,
+    key,
     user,
     agencyId,
     input.clientName,

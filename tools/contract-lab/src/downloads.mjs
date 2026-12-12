@@ -1,9 +1,25 @@
 import { createHash, randomBytes } from "node:crypto";
-import { inWorkspace, open } from "./boundary.mjs";
+import { inWorkspace, open, openBytes, seal } from "./boundary.mjs";
+
+function objectSlot(tenant, id) {
+  return { tenant, table: "asset", row: id, field: "object", version: "v1" };
+}
+
+// Store opaque bytes under a separate tenant media key, including binary video.
+export function sealObject(mediaKey, tenant, id, bytes) {
+  return seal(mediaKey, objectSlot(tenant, id), bytes);
+}
 
 // Offline storage contract. The host resolves the actor and active workspace.
 // URLs are opaque keys into this fixture, never provider addresses or paths.
-export function privateDownloads({ db, key, objects, authorized, now }) {
+export function privateDownloads({
+  db,
+  key,
+  mediaKeyFor,
+  objects,
+  authorized,
+  now,
+}) {
   const links = new Map();
 
   async function asset(actor, tenant, id) {
@@ -56,14 +72,22 @@ export function privateDownloads({ db, key, objects, authorized, now }) {
         field: "locator",
         version: "v1",
       };
-      const locator = open(key, slot, row.locator_encrypted);
-      const bytes = objects.get(tenant)?.get(locator);
-      if (
-        !bytes ||
-        !createHash("sha256").update(bytes).digest().equals(row.sha256)
-      )
+      try {
+        const locator = open(key, slot, row.locator_encrypted);
+        const stored = objects.get(tenant)?.get(locator);
+        if (!stored) return null;
+        const bytes = openBytes(
+          mediaKeyFor(tenant),
+          objectSlot(tenant, ticket.id),
+          stored,
+        );
+        if (!createHash("sha256").update(bytes).digest().equals(row.sha256))
+          return null;
+        return bytes;
+      } catch {
+        // Missing key, invalid locator or unauthenticated object.
         return null;
-      return Buffer.from(bytes);
+      }
     },
   };
 }

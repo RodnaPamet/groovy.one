@@ -182,6 +182,93 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
   const ids = ["studio", second.workspaceId, "harbor", third.workspaceId];
   for (const id of ids)
     await store.execute(token, id, "POST", { name: "Probe " + id });
+  await t.test(
+    "the pooled runtime sees only authorized key purposes and cannot change keys",
+    async () => {
+      const select =
+        "SELECT workspace_id,purpose FROM crm.workspace_key ORDER BY purpose";
+      await app.transaction(async (tx) => {
+        await tx.exec("SET LOCAL ROLE app_user");
+        assert.deepEqual((await tx.query(select)).rows, []);
+      });
+      for (const id of ids) {
+        await inWorkspace(app, token, id, async (tx) => {
+          assert.deepEqual((await tx.query(select)).rows, [
+            { workspace_id: id, purpose: "integration" },
+            { workspace_id: id, purpose: "records" },
+          ]);
+        });
+      }
+      await assert.rejects(
+        inWorkspace(app, token, "studio", (tx) =>
+          tx.query(
+            "UPDATE crm.workspace_key SET status='retired' WHERE workspace_id='harbor'",
+          ),
+        ),
+        { code: "42501" },
+      );
+      await assert.rejects(
+        worker.transaction(async (tx) => {
+          await tx.exec("SET LOCAL ROLE job_user");
+          await tx.query(select);
+        }),
+        { code: "42501" },
+      );
+    },
+  );
+  await t.test(
+    "lost keys block reads, writes and integration commands without replacing the key",
+    async () => {
+      const where =
+        "WHERE workspace_id='studio' AND purpose IN ('records','integration')";
+      const before = await root.query("SELECT count(*) FROM jobs.outbox");
+      await root.exec("UPDATE crm.workspace_key SET status='retired' " + where);
+      try {
+        await assert.rejects(
+          store.execute(token, "studio", "GET"),
+          /Workspace key unavailable/,
+        );
+        await assert.rejects(
+          store.execute(token, "studio", "POST", { name: "Never stored" }),
+          /Workspace key unavailable/,
+        );
+        await assert.rejects(
+          store.manage(token, "studio", "integrations", {
+            action: "probe",
+            provider: "scenario",
+            revision: 0,
+          }),
+          /Workspace key unavailable/,
+        );
+        assert.deepEqual(
+          await root.query("SELECT count(*) FROM jobs.outbox"),
+          before,
+        );
+        assert.equal(
+          (
+            await root.query(
+              "SELECT * FROM crm.workspace_key " +
+                where +
+                " AND status='active'",
+            )
+          ).rows.length,
+          0,
+        );
+        assert.equal(
+          (await store.execute(token, "harbor", "GET")).contacts[0].name,
+          "Probe harbor",
+        );
+      } finally {
+        await root.exec(
+          "UPDATE crm.workspace_key SET status='active' " + where,
+        );
+      }
+      assert.equal(
+        (await store.execute(token, "studio", "GET")).contacts.length,
+        21,
+      );
+    },
+  );
   const worker2 = postgres(workerUrl, 1);
   t.after(() => worker2.close());
   const leases = await Promise.all([claim(worker), claim(worker2)]);
@@ -372,6 +459,11 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
         { state: "paused", failure: "access_changed", lease: null },
       ]);
       await inWorkspace(app, rep, "studio", async (tx) => {
+        assert.deepEqual(
+          (await tx.query("SELECT workspace_id,purpose FROM crm.workspace_key"))
+            .rows,
+          [{ workspace_id: "studio", purpose: "records" }],
+        );
         const { rows } = await tx.query(`
         SELECT count(*)::int AS visible,
           count(*) FILTER (WHERE workspace_id <> 'studio')::int AS foreign_rows,

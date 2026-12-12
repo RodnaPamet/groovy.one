@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "./types";
 import { stages } from "./fixtures";
-import { type WorkspaceCrypto } from "./protection";
+import { verifyEmailIndex, type WorkspaceCrypto } from "./protection";
 import { CrmError } from "./validation";
 import type { Contact, ContactInput, ContactUpdate, CrmData, Stage } from "./types";
 
@@ -11,6 +11,7 @@ type ContactRow = {
   created_at: Date;
   name_enc: Uint8Array;
   email_enc: Uint8Array;
+  email_index: Uint8Array | null;
   phone_enc: Uint8Array;
   company_enc: Uint8Array;
   owner_enc: Uint8Array;
@@ -23,12 +24,14 @@ type ContactRow = {
 };
 
 function decode(row: ContactRow, crypto: WorkspaceCrypto): Contact {
+  const email = crypto.open(row.id, "contact.email", row.email_enc);
+  verifyEmailIndex(crypto,email,row.email_index);
   return {
     id: row.id,
     version: row.version,
     createdAt: row.created_at.toISOString(),
     name: crypto.open(row.id, "contact.name", row.name_enc),
-    email: crypto.open(row.id, "contact.email", row.email_enc),
+    email,
     phone: crypto.open(row.id, "contact.phone", row.phone_enc),
     company: crypto.open(row.id, "contact.company", row.company_enc),
     owner: crypto.open(row.id, "contact.owner", row.owner_enc),
@@ -50,6 +53,12 @@ const selectContact = `
   WHERE c.workspace_id = $1`;
 
 export function crmRepository(tx: Transaction, workspaceId: string, crypto: WorkspaceCrypto) {
+  async function findByEmail(email: string) {
+    const { rows } = await tx.query<ContactRow>(selectContact + " AND c.email_index = $2",
+      [workspaceId, crypto.emailIndex(email)]);
+    return rows.length ? decode(rows[0], crypto) : null;
+  }
+
   async function snapshot(workspaces: CrmData["workspaces"]): Promise<CrmData> {
     const { rows: stages } = await tx.query<Stage>(
       "SELECT id, name FROM crm.stage WHERE workspace_id = $1 ORDER BY position",
@@ -132,5 +141,5 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
       );
     }
   }
-  return { save, snapshot };
+  return { save, snapshot, findByEmail };
 }

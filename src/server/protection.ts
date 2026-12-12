@@ -1,39 +1,142 @@
-import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+} from "node:crypto";
 
-// Local-only key hierarchy. A production deployment needs an external key store.
+const fieldsByPurpose = {
+  records:
+    /^(?:contact\.(?:name|email|company|phone|source|owner|notes)|opportunity\.title)$/,
+  integration:
+    /^integration\.(?:scenario|higgsfield)\.(?:config|credentials\.[1-9]\d*)$/,
+  support: /^support\.reason$/,
+};
+export type Purpose = keyof typeof fieldsByPurpose;
+
+export function encrypt(key: Buffer, context: Buffer, value: Buffer) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(context);
+  const body = Buffer.concat([cipher.update(value), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]);
+}
+
+export function decrypt(key: Buffer, context: Buffer, envelope: Uint8Array) {
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    key,
+    envelope.subarray(0, 12),
+  );
+  decipher.setAAD(context);
+  decipher.setAuthTag(envelope.subarray(12, 28));
+  return Buffer.concat([
+    decipher.update(envelope.subarray(28)),
+    decipher.final(),
+  ]);
+}
+
+// Global identity and the offline migration retain the original v1 format.
+// Runtime workspace readers are constructed exclusively with a verified DEK.
 export function workspaceCrypto(root: Buffer, workspaceId: string) {
-  if (root.length !== 32 || !workspaceId) throw new Error("Missing encryption context");
-  const derive = (purpose: string) =>
-    Buffer.from(hkdfSync("sha256", root, workspaceId, "groovy.one/v1/" + purpose, 32));
+  return fields(root, workspaceId, Buffer.from([1]));
+}
+
+export function recordCrypto(
+  dek: Buffer,
+  workspaceId: string,
+  purpose: Purpose,
+  generation: number,
+) {
+  if (!Object.hasOwn(fieldsByPurpose, purpose))
+    throw Error("Unknown key purpose");
+  if (
+    !Number.isInteger(generation) ||
+    generation < 1 ||
+    generation > 2147483647
+  )
+    throw Error("Invalid key generation");
+  const header = Buffer.alloc(5);
+  header[0] = 2;
+  header.writeUInt32BE(generation, 1);
+  return fields(dek, workspaceId, header, purpose);
+}
+
+function fields(
+  root: Buffer,
+  workspaceId: string,
+  header: Buffer,
+  purpose?: Purpose,
+) {
+  if (root.length !== 32 || !workspaceId)
+    throw new Error("Missing encryption context");
+  const domain = purpose
+    ? "groovy.one/v2/" + purpose + "/" + header.readUInt32BE(1) + "/"
+    : "groovy.one/v1/";
+  const derive = (label: string) =>
+    Buffer.from(hkdfSync("sha256", root, workspaceId, domain + label, 32));
   const dataKey = derive("private-fields");
   const indexKey = derive("email-index");
   const aad = (row: string, field: string) => {
     if (!row || !field) throw new Error("Missing field context");
-    return Buffer.from(JSON.stringify(["groovy.one", 1, workspaceId, row, field]));
+    if (purpose && !fieldsByPurpose[purpose].test(field))
+      throw Error("Invalid field for key purpose");
+    return Buffer.from(
+      JSON.stringify(
+        purpose
+          ? [
+              "groovy.one",
+              2,
+              workspaceId,
+              purpose,
+              header.readUInt32BE(1),
+              row,
+              field,
+            ]
+          : ["groovy.one", 1, workspaceId, row, field],
+      ),
+    );
   };
 
   return {
     seal(row: string, field: string, value: string) {
-      const iv = randomBytes(12);
-      const cipher = createCipheriv("aes-256-gcm", dataKey, iv);
-      cipher.setAAD(aad(row, field));
-      const body = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-      return Buffer.concat([Buffer.from([1]), iv, cipher.getAuthTag(), body]);
+      return Buffer.concat([
+        header,
+        encrypt(dataKey, aad(row, field), Buffer.from(value)),
+      ]);
     },
-
     open(row: string, field: string, envelope: Uint8Array) {
-      if (envelope.length < 29 || envelope[0] !== 1) throw new Error("Invalid encrypted field");
-      const decipher = createDecipheriv("aes-256-gcm", dataKey, envelope.subarray(1, 13));
-      decipher.setAAD(aad(row, field));
-      decipher.setAuthTag(envelope.subarray(13, 29));
-      return Buffer.concat([decipher.update(envelope.subarray(29)), decipher.final()]).toString("utf8");
+      if (
+        envelope.length < header.length + 28 ||
+        !header.equals(envelope.subarray(0, header.length))
+      )
+        throw new Error("Invalid encrypted field");
+      return decrypt(
+        dataKey,
+        aad(row, field),
+        envelope.subarray(header.length),
+      ).toString("utf8");
     },
-
     emailIndex(email: string) {
+      if (purpose && purpose !== "records")
+        throw Error("Invalid lookup purpose");
       const normalized = email.trim().toLowerCase();
-      return normalized ? createHmac("sha256", indexKey).update(normalized).digest() : null;
+      if (!normalized) return null;
+      const digest = createHmac("sha256", indexKey).update(normalized).digest();
+      return purpose ? Buffer.concat([header, digest]) : digest;
     },
   };
 }
 
 export type WorkspaceCrypto = ReturnType<typeof workspaceCrypto>;
+
+export function verifyEmailIndex(
+  crypto: WorkspaceCrypto,
+  email: string,
+  stored: Uint8Array | null,
+) {
+  const expected = crypto.emailIndex(email);
+  if (expected ? !stored || !expected.equals(stored) : stored !== null)
+    throw Error("Invalid contact index");
+}

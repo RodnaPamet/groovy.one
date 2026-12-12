@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Transaction, Session, SupportGrant } from "./types";
+import { loadWorkspaceKey } from "./workspace-keys";
 import { workspaceCrypto } from "./protection";
 import { crmRepository } from "./crm";
 import { CrmError } from "./validation";
@@ -52,7 +53,7 @@ export async function supportRequest(
   if (operator !== !!user.support) deny();
   const identity = workspaceCrypto(key, "groovy.identity.v1");
   const reasonKey = (client: string) =>
-    workspaceCrypto(key, "groovy.support.v1/" + client);
+    loadWorkspaceKey(tx, key, client, "support");
   const record = async (workspaceId: string, grantId: string) => {
     await tx.exec("SET LOCAL ROLE access_user");
     await tx.query(
@@ -78,15 +79,22 @@ export async function supportRequest(
     AND ($2::uuid IS NULL OR g.operator_id=$2) ORDER BY g.expires_at`,
       [client, operator ? user.id : null],
     );
-    return rows.map((r) => ({
-      id: r.id,
-      workspace: r.workspace,
-      name: r.name,
-      agency: r.agency,
-      expires: r.expires.toISOString(),
-      email: identity.open(r.operator_id, "account.email", r.email_enc),
-      reason: reasonKey(r.workspace).open(r.id, "support.reason", r.reason_enc),
-    }));
+    const grants: SupportGrant[] = [];
+    for (const r of rows)
+      grants.push({
+        id: r.id,
+        workspace: r.workspace,
+        name: r.name,
+        agency: r.agency,
+        expires: r.expires.toISOString(),
+        email: identity.open(r.operator_id, "account.email", r.email_enc),
+        reason: (await reasonKey(r.workspace)).open(
+          r.id,
+          "support.reason",
+          r.reason_enc,
+        ),
+      });
+    return grants;
   };
   if (c.action === "inbox") return list(null);
   if (c.action === "read") {
@@ -97,18 +105,22 @@ export async function supportRequest(
       [grant.workspace, requestId, grant.id],
     );
     await tx.exec("SET LOCAL ROLE support_viewer");
+    const verify = async () => {
+      const {
+        rows: [check],
+      } = await tx.query<{ allowed: boolean }>(
+        "SELECT crm.support_allowed($1) AS allowed",
+        [grant.workspace],
+      );
+      if (!check.allowed) deny();
+    };
+    await verify();
     const { contacts, stages } = await crmRepository(
       tx,
       grant.workspace,
-      workspaceCrypto(key, grant.workspace),
+      await loadWorkspaceKey(tx, key, grant.workspace, "records"),
     ).snapshot([]);
-    const {
-      rows: [check],
-    } = await tx.query<{ allowed: boolean }>(
-      "SELECT crm.support_allowed($1) AS allowed",
-      [grant.workspace],
-    );
-    if (!check.allowed) deny();
+    await verify();
     await record(grant.workspace, grant.id);
     return { grant, contacts, stages };
   }
@@ -159,7 +171,7 @@ export async function supportRequest(
         c.workspace,
         user.id,
         who.id,
-        reasonKey(c.workspace).seal(grant, "support.reason", c.reason),
+        (await reasonKey(c.workspace)).seal(grant, "support.reason", c.reason),
         c.minutes,
       ],
     );

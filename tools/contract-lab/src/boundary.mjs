@@ -26,12 +26,16 @@ export function seal(key, slot, value) {
 }
 
 export function open(key, slot, bytes) {
+  return openBytes(key, slot, bytes).toString('utf8');
+}
+
+export function openBytes(key, slot, bytes) {
   const data = Buffer.from(bytes);
   if (data.length < 28) throw Error('invalid envelope');
   const c = createDecipheriv('aes-256-gcm', key, data.subarray(0,12));
   c.setAAD(aad(slot));
   c.setAuthTag(data.subarray(12,28));
-  return Buffer.concat([c.update(data.subarray(28)), c.final()]).toString('utf8');
+  return Buffer.concat([c.update(data.subarray(28)), c.final()]);
 }
 
 // Call only after the host has verified the operator, connection revision,

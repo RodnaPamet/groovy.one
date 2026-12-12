@@ -316,6 +316,14 @@ test("agency owners can provision isolated clients through the portfolio route",
           return tx.query(sql, params);
         });
       await assert.rejects(denied("SELECT 1 FROM crm.contact", []), { code: "42501" });
+      await assert.rejects(denied("SELECT * FROM crm.workspace_key", []), { code: "42501" });
+      await assert.rejects(
+        denied(
+          "INSERT INTO crm.workspace_key VALUES ($1,'records',1,'local-v1','active',$2)",
+          [workspaceId, Buffer.alloc(60)], "primary", workspaceId,
+        ),
+        { code: "42501" },
+      );
       await assert.rejects(denied("INSERT INTO crm.workspace VALUES ($1,$2)", ["other-client", "Foreign"]), {
         code: "42501",
       });
@@ -345,6 +353,7 @@ test("agency owners can provision isolated clients through the portfolio route",
         (SELECT count(*) FROM iam.portfolio_request) AS receipts,
         (SELECT count(*) FROM iam.membership) AS grants,
         (SELECT count(*) FROM crm.workspace) AS workspaces,
+        (SELECT count(*) FROM crm.workspace_key) AS wrapped_keys,
         (SELECT count(*) FROM crm.stage) AS stages`)
       ).rows;
     const before = await totals();
