@@ -91,7 +91,7 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
     SELECT relname FROM pg_class WHERE relnamespace='crm'::regnamespace
     AND relkind='r' AND relrowsecurity AND relforcerowsecurity`);
   assert.deepEqual(tables.rows.map((r) => r.relname).sort(),
-    ["contact", "integration", "integration_event", "integration_probe", "opportunity", "stage", "stage_change", "workspace", "workspace_key"]);
+    ["contact", "integration", "integration_event", "integration_probe", "opportunity", "runway_render", "stage", "stage_change", "workspace", "workspace_key"]);
   const query = (id: string, sql: string, params: unknown[] = []) =>
     inWorkspace(store.db, token, id, (tx) => tx.query(sql, params));
   const role = await query("studio", "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
@@ -99,7 +99,7 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
   for (const { relname } of tables.rows) {
     const sql = "SELECT DISTINCT workspace_id FROM crm." + relname;
     assert.deepEqual((await store.db.query(sql)).rows, []);
-    const empty = relname === "integration" || relname === "integration_event" || relname === "integration_probe";
+    const empty = relname === "integration" || relname === "integration_event" || relname === "integration_probe" || relname === "runway_render";
     for (const workspace_id of ["studio", "harbor"]) {
       assert.deepEqual((await query(workspace_id, sql)).rows, empty ? [] : [{ workspace_id }]);
     }

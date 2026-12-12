@@ -8,6 +8,9 @@ import { join } from "node:path";
 delete process.env.GROOVY_MASTER_KEY_FILE;
 delete process.env.GROOVY_APP_URL;
 delete process.env.GROOVY_IDENTITY_URL;
+delete process.env.GROOVY_RUNWAY_WORKSPACE;
+delete process.env.GROOVY_RUNWAY_SLOT;
+delete process.env.RUNWAYML_API_SECRET;
 
 const baseURL = "http://127.0.0.1:3219";
 // The runner and Playwright workers each evaluate this config. Keep their

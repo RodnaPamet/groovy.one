@@ -5,22 +5,12 @@ import { Button } from "@inflect/ui/components/ui/button";
 import { Card } from "@inflect/ui/components/ui/card";
 import {
   ArrowRight, Check, CircleCheck, Clapperboard, Film, FlaskConical,
-  Monitor, Pencil, RotateCcw, Smartphone, VolumeX,
+  Pencil, RotateCcw, VolumeX,
 } from "lucide-react";
 import { CoffeeFrame } from "./CoffeeFrame";
+import RunwayPilot from "./RunwayPilot";
+import { presets } from "./presets";
 import s from "./Studio.module.css";
-
-// Illustrative amounts from the roadmap fixtures. Each run has its own sample budget.
-const presets = {
-  Higgsfield: {
-    model: "Kling 3.0 Standard", duration: 5, format: "9:16",
-    estimate: "$0.60 USD", available: "$1.00", remaining: "$0.40", Icon: Smartphone,
-  },
-  Scenario: {
-    model: "Veo 3.1 Fast", duration: 4, format: "16:9 · 720p",
-    estimate: "12 units", available: "20 units", remaining: "8 units", Icon: Monitor,
-  },
-} as const;
 
 const example = {
   headline: "First Light",
@@ -47,12 +37,13 @@ const progression = {
   importing: { next: "review", delay: 1000, progress: 90 },
 } as const;
 
-export default function Studio({ workspaceId, workspaceName }: {
+export default function Studio({ workspaceId, workspaceName, admin }: {
+  admin: boolean;
   workspaceId: string;
   workspaceName: string;
 }) {
   const [brief, setBrief] = useState(example);
-  const [provider, setProvider] = useState<Provider>("Higgsfield");
+  const [provider, setProvider] = useState<Provider>("higgsfield");
   const [dusk, setDusk] = useState(false);
   const [stage, setStage] = useState<Stage>("draft");
   const [notice, setNotice] = useState("");
@@ -97,9 +88,9 @@ export default function Studio({ workspaceId, workspaceName }: {
       <header className={s.header}>
         <div>
           <h1 id="studio-title" tabIndex={-1} ref={title}>{titles[stage]}</h1>
-          <p>{workspaceName} · Local demo only. No provider calls, charges or video files.</p>
+          <p>{workspaceName} · Estimates and simulations stay local.</p>
         </div>
-        <span className={s.demo}><FlaskConical size={14} /> Simulation</span>
+        <span className={s.demo}><FlaskConical size={14} /> Creative Studio</span>
       </header>
 
       <div className={s.layout} data-review={stage === "review" || stage === "approved"}>
@@ -116,7 +107,7 @@ export default function Studio({ workspaceId, workspaceName }: {
                 <h2><Pencil size={16}/> Creative brief</h2>
                 <Button type="button" variant="ghost" icon={<RotateCcw />} onClick={() => {
                   setBrief(example);
-                  setProvider("Higgsfield");
+                  setProvider("higgsfield");
                   setDusk(false);
                   setNotice("Example restored.");
                 }}>Reset example</Button>
@@ -135,7 +126,7 @@ export default function Studio({ workspaceId, workspaceName }: {
               <label>
                 <span className={s.row}>Video prompt <small>{brief.prompt.length} / 1,000</small></span>
                 <textarea required value={brief.prompt} maxLength={1000} rows={4}
-                  onChange={event => setBrief({ ...brief, prompt: event.target.value })} />
+                  onChange={event => { setNotice(""); setBrief({ ...brief, prompt: event.target.value }); }} />
               </label>
               <fieldset>
                 <legend>Color palette</legend>
@@ -156,9 +147,9 @@ export default function Studio({ workspaceId, workspaceName }: {
                     return (
                       <label key={name} className={s.provider}>
                         <span className={s.row}>
-                          <b><Icon size={15}/>{name}</b>
+                          <b><Icon size={15}/>{presets[name].name}</b>
                           <input type="radio" name="provider" value={name} checked={provider === name}
-                            onChange={() => setProvider(name)} />
+                            onChange={() => { setNotice(""); setProvider(name); }} />
                         </span>
                         <small>{model}</small>
                         <small>{duration}s · {format}</small>
@@ -169,12 +160,12 @@ export default function Studio({ workspaceId, workspaceName }: {
               </fieldset>
               <div className={s.actions}>
                 <span role="status">{canQuote ? notice : "Fill in all three text fields."}</span>
-                <Button type="submit" className={s.mainAction} disabled={!canQuote} right={<ArrowRight />}>Get estimate</Button>
+                <Button type="submit" className={s.mainAction} disabled={!canQuote} right={<ArrowRight />}>{provider === "runway" ? "Simulate estimate" : "Get estimate"}</Button>
               </div>
             </form>
           ) : (
             <div className={s.summary}>
-              <h2><Film size={17} /> {provider} · {preset.model}</h2>
+              <h2><Film size={17} /> {preset.name} · {preset.model}</h2>
               <p>{brief.prompt}</p>
               <dl className={s.details}>
                 <div><dt>Palette</dt><dd>{palette}</dd></div>
@@ -210,6 +201,9 @@ export default function Studio({ workspaceId, workspaceName }: {
               </>}
             </div>
           )}
+          {stage === "draft" && provider === "runway" && admin && (
+            <RunwayPilot workspace={workspaceId} prompt={brief.prompt} />
+          )}
         </Card>
 
         <Card as="aside" density="none" className={s.preview}>
@@ -219,7 +213,7 @@ export default function Studio({ workspaceId, workspaceName }: {
           </div>
           <div className={s.canvas}>
             <CoffeeFrame headline={brief.headline.trim()} cta={brief.cta.trim()} dusk={dusk}
-              landscape={provider === "Scenario"} />
+              landscape={preset.format !== "9:16"} />
           </div>
           <p>This illustration reflects your headline, call to action, palette and format.</p>
         </Card>

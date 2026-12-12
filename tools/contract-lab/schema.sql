@@ -5,7 +5,7 @@ GRANT USAGE ON SCHEMA crm TO app_user;
 CREATE TABLE crm.connection (
   tenant_id text NOT NULL CHECK (tenant_id <> ''),
   id uuid NOT NULL,
-  provider text NOT NULL CHECK (provider IN ('higgsfield','scenario')),
+  provider text NOT NULL CHECK (provider IN ('higgsfield','scenario','runway')),
   secret_encrypted bytea NOT NULL,
   enabled boolean NOT NULL DEFAULT false,
   PRIMARY KEY (tenant_id, id)

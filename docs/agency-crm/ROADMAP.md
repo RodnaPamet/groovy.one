@@ -2,21 +2,21 @@
 
 **One agency, separate client workspaces.** The product covers the path from enquiry to booked work and lets an agency generate an approved marketing video on demand. A client gets its own people, inbox, calendar, provider accounts, creative library and spending limit. Agencies can reuse a campaign recipe while leaving customer data, credentials, approvals and paid job history behind.
 
-**Start with P00, UI01, P01 and F01 in that order.** Adopt the Inflect UI, mobile experience, transaction-scoped row security, per-workspace key management, integration registry and quality checks before importing real records. Run both video providers through simulated transports. The first creative milestone is a private, approved, downloadable asset. Publication and outbound messages require separate authorization.
+**Start with P00, UI01, P01 and F01 in that order.** Adopt the Inflect UI, mobile experience, transaction-scoped row security, per-workspace key management, integration registry and quality checks before importing real records. Run all three video providers through simulated transports. The first creative milestone is a private, approved, downloadable asset. Publication and outbound messages require separate authorization.
 
 ## Release sequence
 
 | Milestone | Scope | Exit demonstration | Estimated effort |
 |---|---|---|---|
 | Internal alpha | P00–P04 including UI01 and F01 | Two isolated clients, encrypted records, mobile UI, connector administration, coverage gates, form to assigned deal | 23–38 engineer-weeks |
-| Creative studio | V01–V02 | Higgsfield and Scenario connections, quote, spend approval, render, private ingest, media review and download | +7–12 |
+| Creative studio | V01–V02 | Higgsfield, Scenario and Runway connections, quote, spend approval, render, private ingest, media review and download | +7–12 |
 | Working service | P05–P07 | A rep responds and books. A pending follow-up stops when the lead replies. Provider failures are recoverable. | +14–22 |
 | Agency pilot | P08–P09 | Deploy to client B, preserve local edits, verify access and compare lead outcomes and creative usage to source events. | +7–11 |
 | Expansion options | P10–P12 | Independently fund a HighLevel migration bridge, campaign distribution and reviews, or client invoices. | +4–7, +4–6, +4–7 |
 | Paid release | P13–P14 | Branded subscription, provisioning, usage, safe suspension and rehearsed recovery with an explicit feature list | +7–12 |
 | Optional inbox AI | P15 | Human-reviewed drafts reduce reading and writing time in a controlled trial. Video generation is already in the pilot. | +3–5 |
 
-**Planning assumptions.** The estimates include engineering tests and hardening. They assume an experienced team, managed identity and key services, one initial mail provider, one calendar provider, two text-to-video presets and one deployment region. Budget separately for product, design, independent review, sender registration, video credits, external approvals, pilot observation and legal review. Re-estimate after the UI01.A inventory, F01 and V01. The pilot totals 51–83 engineer-weeks. With three engineers at 75% planned capacity that is roughly 23–37 weeks of work before sequencing constraints and outside waits. Allow at least two pilot observation weeks. A paid release without P10–P12 or inbox AI totals 58–95 engineer-weeks. All 20 phases total 73–120. These are planning ranges.
+**Planning assumptions.** The estimates include engineering tests and hardening. They assume an experienced team, managed identity and key services, one initial mail provider, one calendar provider, three text-to-video presets and one deployment region. Budget separately for product, design, independent review, sender registration, video credits, external approvals, pilot observation and legal review. Re-estimate after the UI01.A inventory, F01 and V01. The pilot totals 51–83 engineer-weeks. With three engineers at 75% planned capacity that is roughly 23–37 weeks of work before sequencing constraints and outside waits. Allow at least two pilot observation weeks. A paid release without P10–P12 or inbox AI totals 58–95 engineer-weeks. All 20 phases total 73–120. These are planning ranges.
 
 **Dependencies.** Existing P identifiers are stable. UI01 follows the P00 proof and blocks P01. F01 follows P01 and blocks P02. V01 can start after F01 in parallel with P02–P04. V02 requires V01 and P04 and can run alongside P05–P07. P08 takes the service path. P09 joins both paths. After P09, P10, P11, P12 and P13 can proceed independently. Prioritize P10 if the first buyer requires migration. P14 requires P13 and all enabled modules to pass. Put later additions through P14 again. P15 is optional.
 
@@ -26,7 +26,7 @@
 
 These plans live under `docs/agency-crm`. The [backlog](backlog.csv) contains 80 assignments in 20 phases. A dependency on a phase means its hardening gate has passed. Use a phase prompt for the complete phase or use A, B, C and H from the backlog as separate assignments. Each assignment should produce a reviewable change, its tests and evidence. H is the hardening step. Do not mark a phase complete until H passes. Report unrun checks explicitly.
 
-Use the [full UI port checklist](ui-port.md), [architecture and pilot fixture](architecture.md), [data protection contract](data-protection.md), [mobile and coverage guide](mobile-quality.md) and [video implementation plan](video.md). Use the [Higgsfield](higgsfield.md) and [Scenario](scenario.md) contracts for request examples and [tools/contract-lab](../../tools/contract-lab) for offline tests. The lab tests a limited set of contracts. No live service or paid generation has been enabled.
+Use the [full UI port checklist](ui-port.md), [architecture and pilot fixture](architecture.md), [data protection contract](data-protection.md), [mobile and coverage guide](mobile-quality.md) and [video implementation plan](video.md). Use the [Higgsfield](higgsfield.md), [Scenario](scenario.md) and [Runway](runway.md) contracts for request examples and [tools/contract-lab](../../tools/contract-lab) for offline tests. The lab tests a limited set of contracts. The direct Runway pilot is disabled by default and requires separate operator configuration.
 
 Review [GoHighLevel](highlevel.md), [other CRMs](peers.md), [REA findings](rea.md), [Inflect](inflect.md) and [Islestone](islestone.md) as relevant. Use the local [UI package](../../packages/ui), [provenance records](../inflect/) and [pinned upstream reference](https://github.com/RodnaPamet/inflect-compliance/tree/beaa06b9b3ed97319fdea1e137ef02837e1a4f92). Compare pinned files and dependency requirements before integrating. The historical migrations, tests and raw app modules are reference material. Adapt them to the new schema, permissions, secrets and deployment environment.
 
@@ -41,7 +41,7 @@ Review [GoHighLevel](highlevel.md), [other CRMs](peers.md), [REA findings](rea.m
 | P02 • People, companies and consent | CRM core | F01 | 4–6 |
 | P03 • Opportunity board and daily work | CRM core | P02 | 3–5 |
 | P04 • Lead capture and assignment | Acquisition | P03 | 2–4 |
-| V01 • Higgsfield and Scenario adapters | Integrations + finance | F01 | 3–5 |
+| V01 • Higgsfield, Scenario and Runway adapters | Integrations + finance | F01 | 3–5 |
 | V02 • On-demand marketing video studio | Creative tools + product | V01, P04 | 4–7 |
 | P05 • Shared inbox and safe delivery | Messaging | P02, P04 | 5–8 |
 | P06 • Availability and booking | Scheduling | P03, P05 | 4–6 |
@@ -66,7 +66,7 @@ Prove that a small agency can run two clients in one product. Pick one vertical,
 
 ### P00.A • Define the day in the life
 
-Walk an agency operator, client manager and rep through onboarding, a new lead, a missed appointment and a monthly review. Write a job map, baseline time and data inventory. Mark interviews as pending until conducted. Choose creative approvers, credential ownership, cost ceilings and commercial permissions for both video providers.
+Walk an agency operator, client manager and rep through onboarding, a new lead, a missed appointment and a monthly review. Write a job map, baseline time and data inventory. Mark interviews as pending until conducted. Choose creative approvers, credential ownership, cost ceilings and commercial permissions for all three video providers.
 
 **Acceptance** — Each job has an actor, trigger, completion metric, fallback and decision owner.
 
@@ -100,7 +100,7 @@ Assignment P00 — Pilot contract and proof of reuse. Deliver A, B and C in orde
 Outcome — Prove that a small agency can run two clients in one product. Pick one vertical, one country and one channel for a closed pilot. Use synthetic records until those choices are confirmed.
 Prerequisites — None. Check their contracts first. Record gaps and use a local stub for any unavailable integration.
 Reuse — Read the HighLevel and peer comparisons. Inspect the local Inflect package, its tsconfig and real tokens. Use the versioned SDK evidence to define migration unknowns.
-P00.A Define the day in the life — Walk an agency operator, client manager and rep through onboarding, a new lead, a missed appointment and a monthly review. Write a job map, baseline time and data inventory. Mark interviews as pending until conducted. Choose creative approvers, credential ownership, cost ceilings and commercial permissions for both video providers.
+P00.A Define the day in the life — Walk an agency operator, client manager and rep through onboarding, a new lead, a missed appointment and a monthly review. Write a job map, baseline time and data inventory. Mark interviews as pending until conducted. Choose creative approvers, credential ownership, cost ceilings and commercial permissions for all three video providers.
 Proof — Each job has an actor, trigger, completion metric, fallback and decision owner.
 P00.B Build a thin UI proof — Extend the existing TypeScript Next.js workspace with the pinned Inflect package. Keep this proof in English. Render a client switcher, two fixture contact rows and a detail panel. Compile Tailwind and both themes. Record import graph and third-party notices. Exercise the existing Inflect mobile shell and use the exact checked-in Jest floors as the target for each populated source group. Register the coverage report count and current CRM behavior inventory.
 Proof — Production build passes. Light and dark snapshots at 390 and 1440 px show the active client and working keyboard focus.
@@ -470,40 +470,40 @@ Recovery to demonstrate — Unpublish affected forms or switch to receipt-only m
 Return changed files, migration and rollback notes, test commands and actual results, unresolved decisions and a pass or hold verdict for this assignment. Record evidence under docs/verification/P04.md. Keep personal data and secrets out of it.
 ```
 
-## V01 • Higgsfield and Scenario adapters
+## V01 • Higgsfield, Scenario and Runway adapters
 
 Allow a client to connect its own provider account, obtain a quote and request one explicitly authorized render. Keep budgets and provider identities separate across all workspaces.
 
 **Lead** — Integrations + finance\
 **Depends on** — F01\
 **Estimate** — 3–5 engineer-weeks\
-**Reuse** — See video.md, higgsfield.md, scenario.md and tools/contract-lab. Extend the Inflect connection registry with asynchronous generation capabilities, an outbox and a non-replayable reservation claim.
+**Reuse** — See video.md, higgsfield.md, scenario.md, runway.md and tools/contract-lab. Extend the Inflect connection registry with asynchronous generation capabilities, an outbox and a non-replayable reservation claim.
 
 ### V01.A • Register and verify accounts
 
-Add Higgsfield and Scenario capability descriptors and server-only credentials. Pin allowed origins, request schemas, models, projects and permissions per connection. Implement credential status, renewal, suspension and owner audit. Require opt-in for external processing even on estimates.
+Add Higgsfield, Scenario and Runway capability descriptors and server-only credentials. Pin allowed origins, request schemas, models, projects and permissions per connection. Implement credential status, renewal, suspension and owner audit. Require opt-in for external processing even on estimates.
 
 **Acceptance** — A project or connection revision change invalidates every earlier quote. A disabled connection can neither quote nor submit. A second client cannot see job, cost or provider details.
 
 ### V01.B • Quote, approve and reserve
 
-Build Higgsfield Kling 3.0 Standard vertical and Scenario Veo 3.1 Fast landscape presets. Validate the text-only brief, distinguish USD from compute units and treat HTTP 269 as an estimate. Bind human approval to client, connection revision, parameters, quote, expiry and maximum spend. Commit an intent, budget hold and outbox atomically.
+Build Higgsfield Kling 3.0 Standard vertical, Scenario Veo 3.1 Fast landscape and Runway Gen-4.5 landscape presets. Validate the text-only brief, distinguish USD, Scenario units and Runway credits and treat HTTP 269 as an estimate. Bind human approval to client, connection revision, parameters, quote, expiry and maximum spend. Commit an intent, budget hold and outbox atomically.
 
 **Acceptance** — Failed estimates and expired, changed or over-cap approvals produce zero submissions. Two concurrent approvals cannot overspend the final available unit. An explicitly requested variation requires a new intent.
 
 ### V01.C • Submit, poll and reconcile
 
-Implement typed submit, status, cancel and output resolution. Use a single durable claim and bounded polling with jitter. Persist request IDs and sanitized status transitions. Recover Higgsfield only with the same key and identical payload. Hold ambiguous Scenario submissions without automatic replay or cross-provider fallback.
+Implement typed submit, status, cancel and output resolution. Use a single durable claim and bounded polling with jitter. Persist request IDs and sanitized status transitions. Recover Higgsfield only with the same key and identical payload. Hold ambiguous Scenario and Runway submissions without automatic replay or cross-provider fallback.
 
-**Acceptance** — Fake both providers through success, refusal, cancellation and lost acknowledgement. A restart picks up accepted work via status only. There is one reservation and at most one billable job per approved intent.
+**Acceptance** — Fake all three providers through success, refusal, cancellation and lost acknowledgement. A restart picks up accepted work via status only. There is one reservation and at most one billable job per approved intent.
 
 ### V01.H • Hardening • Harden billing and credentials
 
-Replay callbacks and race cancel with completion. Test 401, 403, 429, 5xx, invalid JSON, mismatched IDs, changed provider project, stale quote, tampered signatures, duplicate workers, budget exhaustion and account revocation mid-job. Compare receipts to provider usage before releasing ambiguous holds.
+Replay callbacks and race cancel with completion. Test 401, 403, 429, 5xx, invalid JSON, mismatched IDs, changed provider project, reused Runway slot, stale quote, tampered signatures, duplicate workers, budget exhaustion and account revocation mid-job. Compare receipts to provider usage before releasing ambiguous holds.
 
 **Acceptance** — No duplicated charge, wrong-account call, leaked secret or falsely ready asset. Unknown outcomes reach an operator queue. Provider-specific kill switches stop new submissions while preserving safe reconciliation.
 
-**Exit gate** — Require deterministic contracts for both providers in CI. Before enabling live use, verify model availability, processing terms, pricing and one separately approved capped canary per provider.
+**Exit gate** — Require deterministic contracts for all three providers in CI. Before enabling live use, verify model availability, processing terms, pricing and one separately approved capped canary per provider.
 
 **Rollback** — Disable new quotes and submissions per connection. Keep receipt handling and authorized read-only reconciliation running. Resolve existing holds before resuming.
 
@@ -511,20 +511,20 @@ Replay callbacks and race cancel with completion. Test 401, 403, 429, 5xx, inval
 
 ```text
 Work in the groovy.one repository. Read its contributor instructions, inspect current code and tests, then consult ROADMAP.md, architecture.md, data-protection.md, mobile-quality.md and video.md under docs/agency-crm/. Use packages/ui, docs/inflect and the sources pinned in docs/agency-crm/inflect.md. Run mock provider and storage contracts from tools/contract-lab.
-Assignment V01 — Higgsfield and Scenario adapters. Deliver A, B and C in order, then H. Make each a reviewable change.
+Assignment V01 — Higgsfield, Scenario and Runway adapters. Deliver A, B and C in order, then H. Make each a reviewable change.
 Outcome — Allow a client to connect its own provider account, obtain a quote and request one explicitly authorized render. Keep budgets and provider identities separate across all workspaces.
 Prerequisites — F01. Check their contracts first. Record gaps and use a local stub for any unavailable integration.
-Reuse — See video.md, higgsfield.md, scenario.md and tools/contract-lab. Extend the Inflect connection registry with asynchronous generation capabilities, an outbox and a non-replayable reservation claim.
-V01.A Register and verify accounts — Add Higgsfield and Scenario capability descriptors and server-only credentials. Pin allowed origins, request schemas, models, projects and permissions per connection. Implement credential status, renewal, suspension and owner audit. Require opt-in for external processing even on estimates.
+Reuse — See video.md, higgsfield.md, scenario.md, runway.md and tools/contract-lab. Extend the Inflect connection registry with asynchronous generation capabilities, an outbox and a non-replayable reservation claim.
+V01.A Register and verify accounts — Add Higgsfield, Scenario and Runway capability descriptors and server-only credentials. Pin allowed origins, request schemas, models, projects and permissions per connection. Implement credential status, renewal, suspension and owner audit. Require opt-in for external processing even on estimates.
 Proof — A project or connection revision change invalidates every earlier quote. A disabled connection can neither quote nor submit. A second client cannot see job, cost or provider details.
-V01.B Quote, approve and reserve — Build Higgsfield Kling 3.0 Standard vertical and Scenario Veo 3.1 Fast landscape presets. Validate the text-only brief, distinguish USD from compute units and treat HTTP 269 as an estimate. Bind human approval to client, connection revision, parameters, quote, expiry and maximum spend. Commit an intent, budget hold and outbox atomically.
+V01.B Quote, approve and reserve — Build Higgsfield Kling 3.0 Standard vertical, Scenario Veo 3.1 Fast landscape and Runway Gen-4.5 landscape presets. Validate the text-only brief, distinguish USD, Scenario units and Runway credits and treat HTTP 269 as an estimate. Bind human approval to client, connection revision, parameters, quote, expiry and maximum spend. Commit an intent, budget hold and outbox atomically.
 Proof — Failed estimates and expired, changed or over-cap approvals produce zero submissions. Two concurrent approvals cannot overspend the final available unit. An explicitly requested variation requires a new intent.
-V01.C Submit, poll and reconcile — Implement typed submit, status, cancel and output resolution. Use a single durable claim and bounded polling with jitter. Persist request IDs and sanitized status transitions. Recover Higgsfield only with the same key and identical payload. Hold ambiguous Scenario submissions without automatic replay or cross-provider fallback.
-Proof — Fake both providers through success, refusal, cancellation and lost acknowledgement. A restart picks up accepted work via status only. There is one reservation and at most one billable job per approved intent.
-V01.H Harden billing and credentials — Replay callbacks and race cancel with completion. Test 401, 403, 429, 5xx, invalid JSON, mismatched IDs, changed provider project, stale quote, tampered signatures, duplicate workers, budget exhaustion and account revocation mid-job. Compare receipts to provider usage before releasing ambiguous holds.
+V01.C Submit, poll and reconcile — Implement typed submit, status, cancel and output resolution. Use a single durable claim and bounded polling with jitter. Persist request IDs and sanitized status transitions. Recover Higgsfield only with the same key and identical payload. Hold ambiguous Scenario and Runway submissions without automatic replay or cross-provider fallback.
+Proof — Fake all three providers through success, refusal, cancellation and lost acknowledgement. A restart picks up accepted work via status only. There is one reservation and at most one billable job per approved intent.
+V01.H Harden billing and credentials — Replay callbacks and race cancel with completion. Test 401, 403, 429, 5xx, invalid JSON, mismatched IDs, changed provider project, reused Runway slot, stale quote, tampered signatures, duplicate workers, budget exhaustion and account revocation mid-job. Compare receipts to provider usage before releasing ambiguous holds.
 Proof — No duplicated charge, wrong-account call, leaked secret or falsely ready asset. Unknown outcomes reach an operator queue. Provider-specific kill switches stop new submissions while preserving safe reconciliation.
 Use current @inflect/ui subpaths and semantic tokens for UI. Require workspace, role and field authorization in the service and worker. Exercise allowed and denied paths with synthetic clients Alpha and Beta. For changed storage apply Inflect-style scoped transactions, forced RLS, composite references and workspace encryption. Register new phone states and test the coverage ratchets. Keep transports simulated, including quotes and renders. Do not send live messages, charge customers, publish remotely or change production.
-Phase gate — Require deterministic contracts for both providers in CI. Before enabling live use, verify model availability, processing terms, pricing and one separately approved capped canary per provider.
+Phase gate — Require deterministic contracts for all three providers in CI. Before enabling live use, verify model availability, processing terms, pricing and one separately approved capped canary per provider.
 Recovery to demonstrate — Disable new quotes and submissions per connection. Keep receipt handling and authorized read-only reconciliation running. Resolve existing holds before resuming.
 Return changed files, migration and rollback notes, test commands and actual results, unresolved decisions and a pass or hold verdict for this assignment. Record evidence under docs/verification/V01.md. Keep personal data and secrets out of it.
 ```
@@ -1077,7 +1077,7 @@ Model platform-to-agency and optional agency-to-client contracts, feature ceilin
 
 ### P13.B • Meter usage
 
-Record immutable usage by workspace and provider receipt with tariff version, currency, included allowance and cap. Show a preview bill and adjustments. Reconcile platform cost and client charge separately before enabling rebilling. Keep Higgsfield USD and Scenario units separate. Import V01 reconciled receipts. Rebill only on terms permitting it and never bill clients twice for their own provider accounts.
+Record immutable usage by workspace and provider receipt with tariff version, currency, included allowance and cap. Show a preview bill and adjustments. Reconcile platform cost and client charge separately before enabling rebilling. Keep Higgsfield USD, Scenario units and Runway credits separate. Import V01 reconciled receipts. Rebill only on terms permitting it and never bill clients twice for their own provider accounts.
 
 **Acceptance** — Retries do not double count. A mid-cycle price change retains prior rates and late receipts appear as adjustments. A hard cap prevents new billable work.
 
@@ -1107,7 +1107,7 @@ Prerequisites — P08, P09. Check their contracts first. Record gaps and use a l
 Reuse — Reuse P01 entitlements and P08 deployment journal. Scope Inflect tokens to brand slots and retain accessible defaults. Keep agency subscription billing separate from each client’s merchant.
 P13.A Define the subscription — Model platform-to-agency and optional agency-to-client contracts, feature ceilings, seats, trial, grace, suspended and cancelled states. Use a provider sandbox and one idempotent provisioning saga per subscription.
 Proof — A duplicated checkout never creates a second workspace. A downgrade stops newly disallowed actions without deleting records. Role grants never exceed the subscribed ceiling.
-P13.B Meter usage — Record immutable usage by workspace and provider receipt with tariff version, currency, included allowance and cap. Show a preview bill and adjustments. Reconcile platform cost and client charge separately before enabling rebilling. Keep Higgsfield USD and Scenario units separate. Import V01 reconciled receipts. Rebill only on terms permitting it and never bill clients twice for their own provider accounts.
+P13.B Meter usage — Record immutable usage by workspace and provider receipt with tariff version, currency, included allowance and cap. Show a preview bill and adjustments. Reconcile platform cost and client charge separately before enabling rebilling. Keep Higgsfield USD, Scenario units and Runway credits separate. Import V01 reconciled receipts. Rebill only on terms permitting it and never bill clients twice for their own provider accounts.
 Proof — Retries do not double count. A mid-cycle price change retains prior rates and late receipts appear as adjustments. A hard cap prevents new billable work.
 P13.C Bind the brand — Configure logo, accessible color pair, verified custom domain, expiring domain claim and certificate status. Use verified host mapping for login, invite and email links. Provide a platform fallback and a documented offboarding path.
 Proof — A domain can belong to only one active workspace or authorized agency brand. Invalid contrast falls back. Removing a binding invalidates cached routes.

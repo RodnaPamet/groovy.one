@@ -7,7 +7,7 @@ Start with the [roadmap](ROADMAP.md) and [implementation backlog](backlog.csv). 
 | What should an agency operator, sales rep and client see? | [Architecture and pilot fixtures](architecture.md), [HighLevel](highlevel.md), [HubSpot, Pipedrive and Twenty](peers.md) |
 | What can we reuse and what remains? | [UI01 port checklist](ui-port.md), [source inventory](../inflect/), [Inflect](inflect.md), [Islestone](islestone.md) |
 | What prevents cross-client access and data loss? | [Data protection and recovery](data-protection.md), [mobile and test coverage](mobile-quality.md) |
-| How can a client request and approve a video? | [Studio flow](video.md), [Higgsfield](higgsfield.md), [Scenario](scenario.md), [offline tests](../../tools/contract-lab/README.md) |
+| How can a client request and approve a video? | [Studio flow](video.md), [Higgsfield](higgsfield.md), [Scenario](scenario.md), [Runway Gen-4.5](runway.md), [offline tests](../../tools/contract-lab/README.md) |
 | What do public SDKs actually expose? | [Reverse Engineer Anything analysis](rea.md), [evidence index](rea-evidence.json) |
 
 **Current boundary.** Plans describe target behavior. The first prototype uses English fixtures. Full component coverage, dual-language checks and production readiness require the corresponding phase evidence. The offline lab exercises selected contracts against test doubles. Its passing tests do not establish live API account access, authorization to spend or successful generation.

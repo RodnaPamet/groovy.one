@@ -92,6 +92,27 @@
       ]
     },
     {
+      "name": "crm.runway_render",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT(actor_id)",
+        "app_user INSERT(approval)",
+        "app_user INSERT(slot)",
+        "app_user INSERT(workspace_id)",
+        "app_user SELECT",
+        "app_user UPDATE(checked_at)",
+        "app_user UPDATE(state)",
+        "app_user UPDATE(task_enc)"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "render_actor RESTRICTIVE INSERT TO app_user CHECK ((actor_id)::text = current_setting('app.actor_id'::text, true))",
+        "render_admin PERMISSIVE ALL TO app_user USING ((workspace_id = current_setting('app.tenant_id'::text, true)) AND crm.has_access(workspace_id, 'admin'::text))"
+      ]
+    },
+    {
       "name": "crm.stage",
       "scope": "workspace",
       "grants": [

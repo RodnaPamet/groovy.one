@@ -33,7 +33,7 @@ Use the local Inflect primitives, real semantic tokens, focus treatment and comp
 
 Adopt Inflect’s application boundaries and follow [the data protection guide](data-protection.md), [mobile and CI plan](mobile-quality.md) and [video and connection design](video.md). Map one Inflect tenant to one client workspace. Use app.tenant_id consistently even if a CRM table calls its column workspace_id. A separate agency membership does not set client scope. Include every protected column, key version, integration receipt and asset derivative in the same migration and audit inventory.
 
-The F01, V01 and V02 work is required for the proposed pilot. Validate the two provider presets independently and avoid cross-provider fallback. Email and calendar adapters must share the same integration registry, credential and incident controls. Each UI change needs a phone journey and each server change must preserve the tested population and enforced floors.
+The F01, V01 and V02 work is required for the proposed pilot. Validate the three provider presets independently and avoid cross-provider fallback. Email and calendar adapters must share the same integration registry, credential and incident controls. Each UI change needs a phone journey and each server change must preserve the tested population and enforced floors.
 
 ## Proposed implementation
 

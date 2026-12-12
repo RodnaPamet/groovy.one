@@ -744,7 +744,7 @@ function Client({
           />
         )}
         {page === "creative" && (
-          <Studio workspaceId={workspace.id} workspaceName={context} />
+          <Studio admin={workspace.role === "admin"} workspaceId={workspace.id} workspaceName={context} />
         )}
       </div>
       {edit !== undefined && (

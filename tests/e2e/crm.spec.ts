@@ -85,7 +85,7 @@ test("overview filters, sidebar and theme work across page changes", async ({
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("creative briefs simulate both providers without sending the prompt externally", async ({
+test("creative briefs simulate Higgsfield and Scenario without sending the prompt externally", async ({
   page,
   baseURL,
 }) => {
@@ -231,3 +231,93 @@ async function fits(control: Locator) {
     await control.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360);
 }
+
+test("Runway Gen-4.5 simulation stays local on a phone", async ({
+  page,
+  baseURL,
+}) => {
+  const unexpected: string[] = [];
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    if (
+      new URL(req.url()).origin !== baseURL ||
+      (req.url() + req.postData()).includes("fixtureRunway")
+    ) {
+      unexpected.push(req.method());
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await button(page, "Creative Studio").click();
+  await page.getByRole("radio", { name: /Runway.*Gen-4.5/ }).check();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.getByLabel(/Video prompt/).fill("fixtureRunway morning steam");
+  await expect(page.getByText(/Runway API disabled/)).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await button(page, "Simulate estimate").click();
+  await expect(page.getByText("60 Runway credits")).toBeVisible();
+  await expect(page.getByText("40 credits")).toBeVisible();
+  await expect(page.getByText("5s · 16:9 · 720p · Silent")).toBeVisible();
+  await button(page, "Confirm simulation").click();
+  await button(page, "Approve concept").click();
+  await expect(
+    page.getByRole("heading", { name: "Concept approved" }),
+  ).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+test("Runway paid review requires explicit approval for the exact prompt and resumes by task", async ({
+  page,
+}) => {
+  const commands: string[] = [];
+  let submitted = false;
+  const task = "db795323-054d-45d7-932c-08035b51fcdb";
+  await page.route("**/api/runway?*", async (route) => {
+    const req = route.request();
+    const body = req.postDataJSON();
+    if (req.method() === "GET")
+      return route.fulfill({
+        json: submitted ? { state: "running", task } : { state: "available" },
+      });
+    commands.push(body.action);
+    if (body.action === "quote")
+      return route.fulfill({
+        json: {
+          state: "quote",
+          credits: 60,
+          expiresAt: Date.now() + 300000,
+          approval: "a".repeat(64),
+        },
+      });
+    if (body.action === "submit") {
+      expect(body.approveCredits).toBe(60);
+      expect(body.prompt).toBe("Second draft");
+      submitted = true;
+      return route.fulfill({ json: { state: "running", task } });
+    }
+    return route.fulfill({ json: { state: "succeeded", task } });
+  });
+  await button(page, "Creative Studio").click();
+  const select = () => page.getByRole("radio", { name: /Runway/ }).check();
+  await select();
+  const review = button(page, "Review paid render");
+  const approve = button(page, "Approve paid render");
+  await review.click();
+  await expect(approve).toBeVisible();
+  await page.getByLabel(/Video prompt/).fill("Second draft");
+  await expect(approve).toHaveCount(0);
+  await review.click();
+  await button(page, "Cancel").click();
+  await review.click();
+  await expect(approve).toBeVisible();
+  expect(commands).toEqual(["quote", "quote", "quote"]);
+  await approve.click();
+  await expect(page.getByText(task, { exact: false })).toBeVisible();
+  await page.getByRole("radio", { name: /Scenario/ }).check();
+  await select();
+  await button(page, "Check task status").click();
+  await expect(page.getByText(/Video ready at Runway/)).toBeVisible();
+  expect(commands).toEqual(["quote", "quote", "quote", "submit", "refresh"]);
+});

@@ -111,6 +111,7 @@ type Area =
   | "crm"
   | "session"
   | "team"
+  | "runway"
   | "integrations";
 export async function handleCrm(
   request: Request,

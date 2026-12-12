@@ -10,7 +10,7 @@ const fieldsByPurpose = {
   records:
     /^(?:contact\.(?:name|email|company|phone|source|owner|notes)|opportunity\.title)$/,
   integration:
-    /^integration\.(?:scenario|higgsfield)\.(?:config|credentials\.[1-9]\d*)$/,
+    /^integration\.(?:(?:scenario|higgsfield|runway)\.(?:config|credentials\.[1-9]\d*)|runway\.task)$/,
   support: /^support\.reason$/,
 };
 export type Purpose = keyof typeof fieldsByPurpose;

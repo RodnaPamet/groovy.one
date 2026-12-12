@@ -58,7 +58,7 @@ test("provider setup stays local and belongs to the selected client", async ({
   expect(await page.pageErrors()).toEqual([]);
 });
 
-test("on a phone a Scenario outage can be resolved by reauthorizing a different project", async ({
+test("on a phone a Scenario outage can be resolved and a Runway key rotated independently", async ({
   page,
   baseURL,
 }) => {
@@ -116,8 +116,28 @@ test("on a phone a Scenario outage can be resolved by reauthorizing a different 
   await press("Disconnect");
   await press("Confirm disconnect");
   await expect(health).toHaveText("No credentials");
+  const runway = page.getByRole("region", { name: "Runway", exact: true });
+  const clickRunway = (name: string) =>
+    runway.getByRole("button", { name, exact: true }).click();
+  await clickRunway("Set up");
+  await runway.getByLabel("Demo organization").selectOption("reserve-4073");
+  await clickRunway("Connect locally");
+  await expect(runway.getByText("••••4073")).toBeVisible();
+  await clickRunway("Test connection");
+  await expect(runway.locator("dd[data-health]")).toHaveText(
+    "Local check passed",
+  );
+  await clickRunway("Rotate keys");
+  await clickRunway("Confirm rotation");
+  await expect(runway.getByText("Check pending")).toBeVisible();
+  await clickRunway("Disconnect");
+  await clickRunway("Confirm disconnect");
+  await expect(runway.getByText("No credentials")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
   expect(external).toEqual([]);
-  expect(requests.join(" ")).not.toMatch(/credentials|keyId|secret/);
+  expect(requests.join(" ")).not.toMatch(/credentials|apiKey|keyId|secret/);
   expect(diagnostics.join(" ")).not.toMatch(/demo-|keyId|secret|_enc/);
   expect(await page.pageErrors()).toEqual([]);
 });

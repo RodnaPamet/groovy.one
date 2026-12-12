@@ -8,6 +8,7 @@ import { test } from "node:test";
 import * as session from "../../src/app/api/session/route";
 import * as crm from "../../src/app/api/crm/route";
 import * as team from "../../src/app/api/team/route";
+import * as runway from "../../src/app/api/runway/route";
 import * as integrations from "../../src/app/api/integrations/route";
 import { digest, newToken, totp } from "../../src/server/credentials";
 import { demoStore } from "../../src/server/store";
@@ -16,7 +17,7 @@ import { demoStore } from "../../src/server/store";
 delete process.env.GROOVY_MASTER_KEY_FILE;
 
 const origin = "http://127.0.0.1:3000";
-const routes = { session, crm, team, integrations };
+const routes = { session, crm, team, integrations, runway };
 type Resource = keyof typeof routes;
 type Grant = { id: string; email: string; role: string; status: string };
 type Team = { members: Grant[]; code?: string };
@@ -94,7 +95,7 @@ test("session credentials and grants are rechecked by the HTTP routes on each re
   const guestPassword = newToken();
 
   await t.test("anonymous requests cannot see client information or create arbitrary accounts", async () => {
-    for (const resource of ["crm", "team", "integrations"] as const) {
+    for (const resource of ["crm", "team", "integrations", "runway"] as const) {
       await denied(await request(resource, "", "studio"), 401);
       await denied(await request(resource, "", "studio", { name: "No grant" }), 401);
     }
@@ -156,7 +157,7 @@ test("session credentials and grants are rechecked by the HTTP routes on each re
     assert.equal(response.headers.get("vary"), "Cookie, X-Groovy-Session");
     assert.deepEqual(await ok(response), profile);
     const stale = { "X-Groovy-Session": digest("a different session") };
-    for (const resource of ["crm", "team", "integrations"] as const) {
+    for (const resource of ["crm", "team", "integrations", "runway"] as const) {
       await denied(await request(resource, admin, "studio", undefined, stale), 401, "SESSION_CHANGED");
       await denied(await request(resource, admin, "studio", {}, stale), 401, "SESSION_CHANGED");
     }
@@ -338,6 +339,135 @@ test("session credentials and grants are rechecked by the HTTP routes on each re
     assert.deepEqual(await ok(await request("integrations", admin, "harbor")), initial);
     await denied(await request("integrations", cookie, "harbor"), 403, "ACCESS_DENIED");
   });
+
+  await t.test(
+    "one approved Runway render survives duplicate clicks and ambiguous transport",
+    async (t) => {
+      const call = (body?: unknown) => request("runway", admin, "studio", body);
+      const read = async (body?: unknown) => ok(await call(body));
+      const prompt = "Fixture steam rising";
+      const quote = { action: "quote", prompt };
+      const task = crypto.randomUUID();
+      const slot = crypto.randomUUID();
+      const secret = newToken();
+      const env = {
+        GROOVY_RUNWAY_WORKSPACE: "studio",
+        GROOVY_RUNWAY_SLOT: slot,
+        RUNWAYML_API_SECRET: secret,
+      };
+      for (const [key, value] of Object.entries(env)) {
+        const prior = process.env[key];
+        process.env[key] = value;
+        t.after(() => {
+          if (prior === undefined) delete process.env[key];
+          else process.env[key] = prior;
+        });
+      }
+      const calls: string[] = [];
+      let outage = false;
+      t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, init: RequestInit) => {
+          calls.push(url);
+          if (outage) throw Error("sensitive exception");
+          assert.equal(
+            new Headers(init.headers).get("Authorization"),
+            "Bearer " + secret,
+          );
+          if (init.method === "POST") {
+            assert.deepEqual(JSON.parse(String(init.body)), {
+              model: "gen4.5",
+              promptText: prompt,
+              ratio: "1280:720",
+              duration: 5,
+            });
+            return Response.json({ id: task });
+          }
+          return Response.json({
+            id: task,
+            status: "SUCCEEDED",
+            output: ["https://private.example.test/secret.mp4"],
+          });
+        },
+      );
+      await denied(await request("runway", cookie, "harbor", quote), 403);
+      assert.deepEqual(
+        await ok(await request("runway", admin, "harbor", quote)),
+        { state: "disabled" },
+      );
+      delete process.env.RUNWAYML_API_SECRET;
+      assert.deepEqual(await read(), { state: "disabled" });
+      process.env.RUNWAYML_API_SECRET = secret;
+      assert.deepEqual(await read(), { state: "available" });
+      for (const bad of [
+        null,
+        { ...quote, prompt: " " },
+        { ...quote, prompt: "x".repeat(1001) },
+        { ...quote, url: "https://other.invalid" },
+      ])
+        await denied(await call(bad), 400);
+      const permit = async () => {
+        const { state, approval, credits, expiresAt } = await read(quote);
+        assert.equal(state, "quote");
+        assert.equal(credits, 60);
+        return {
+          action: "submit",
+          prompt,
+          approval,
+          expiresAt,
+          approveCredits: credits,
+        };
+      };
+      const grant = await permit();
+      await denied(await call({ ...grant, approveCredits: 0 }), 400);
+      for (const changes of [
+        { prompt: prompt + "!" },
+        { expiresAt: 1 },
+        { approval: "0".repeat(64) },
+      ])
+        await denied(await call({ ...grant, ...changes }), 409);
+      process.env.GROOVY_RUNWAY_SLOT = crypto.randomUUID();
+      await denied(await call(grant), 409);
+      process.env.GROOVY_RUNWAY_SLOT = slot;
+      assert.deepEqual(calls, []);
+      const responses = await Promise.all([call(grant), call(grant)]);
+      assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+      assert.deepEqual(await read(), { state: "running", task });
+      await denied(await call(quote), 409);
+      const refresh = { action: "refresh" };
+      await denied(await call(refresh), 429);
+      const advance = () =>
+        store.db.transaction(async (tx) => {
+          await tx.exec("SET LOCAL ROLE NONE");
+          const {
+            rows: [row],
+          } = await tx.query<{ task_enc: Uint8Array }>(
+            "UPDATE crm.runway_render SET checked_at=now()-interval '10 seconds' WHERE slot=$1 RETURNING task_enc",
+            [slot],
+          );
+          assert.ok(!Buffer.from(row.task_enc).includes(task));
+        });
+      await advance();
+      outage = true;
+      await denied(await call(refresh), 502, "RUNWAY_STATUS");
+      await advance();
+      outage = false;
+      assert.deepEqual(await read(refresh), { state: "succeeded", task });
+      await denied(await call(refresh), 429);
+      assert.deepEqual(calls, [
+        "https://api.dev.runwayml.com/v1/text_to_video",
+        ...Array(2).fill("https://api.dev.runwayml.com/v1/tasks/" + task),
+      ]);
+      process.env.GROOVY_RUNWAY_SLOT = crypto.randomUUID();
+      outage = true;
+      const uncertain = await permit();
+      assert.deepEqual(await read(uncertain), { state: "unknown", task: null });
+      assert.deepEqual(await read(), { state: "unknown", task: null });
+      await denied(await call(uncertain), 409);
+      assert.equal(calls.length, 4);
+    },
+  );
 
   await t.test("disabled and expired sessions do not authorize even previously permitted contacts", async () => {
     await fixture("UPDATE iam.account SET disabled=true WHERE id=$1", [reader.id]);
