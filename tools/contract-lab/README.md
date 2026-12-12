@@ -15,6 +15,8 @@ The test run creates an ephemeral PGlite database in memory, loads schema.sql an
 
 ## Boundaries
 
+- **[downloads.mjs](src/downloads.mjs)** models a private, single-use, 60-second link with synthetic in-memory objects. The host supplies the authenticated actor, workspace, grant check and clock. The fixture checks the current approval and asset digest under row security. It makes no network requests and exposes no web route. Link state lasts only for the test process. Production storage, scanning, delivery and revocation enforcement remain separate work.
+
 - **boundary.mjs** demonstrates tenant-local transactions, AES-256-GCM field protection using a supplied key, additional authenticated data for each field and an atomic reserved-to-submitting claim. Host code must authenticate, authorize, maintain versioned wrapped keys, record the binding version separately and reserve real budgets. The fixture uses synthetic keys. A content digest is not encryption.
 - **video.mjs** demonstrates provider request shaping, price-unit validation, an approval fingerprint, disabled and reviewed modes, one submit attempt and status normalization. Inputs are server-resolved primitives. The lab deliberately limits text to 2,000 UTF-16 code units and the two fixed video presets. The caller must enforce agency policy and issue an expiring internal permit recording the approved amount and unit. The digest is an integrity comparison against trusted stored state. It is not a signature or authorization token.
 - **Worker sequence.** Resolve tenant and verified connection. Prepare an estimate only after authorized disclosure of the prompt. Commit an approval and budget reservation together with an outbox record. Immediately before spending, recheck policy, lock the connection revision, verify customer budgets and call the claim logic in that same transaction. Commit before calling submit. Reconcile a stranded submitting job instead of resetting it. The fixture demonstrates only the conditional claim. The production implementation must add the other checks and the outbox.
@@ -22,7 +24,7 @@ The test run creates an ephemeral PGlite database in memory, loads schema.sql an
 
 ## Test interpretation
 
-The local c8 per-file thresholds are the measured 100% floors for these two small modules. They cover executed statements, branches, functions and lines. They do not measure SQL, product completeness, mobile behavior or server-wide Inflect coverage. Preserve the thresholds in code review, and install the full Jest, behavioral inventory and Playwright checks described in [mobile quality](../../docs/agency-crm/mobile-quality.md) in the application repo.
+The local c8 per-file thresholds are the measured 100% floors for these three small modules. They cover executed statements, branches, functions and lines. They do not measure SQL, product completeness, mobile behavior or server-wide Inflect coverage. Preserve the thresholds in code review, and install the full Jest, behavioral inventory and Playwright checks described in [mobile quality](../../docs/agency-crm/mobile-quality.md) in the application repo.
 
 Before real use, add production Postgres concurrency and pool tests, managed keys and restore drills, authorized provider connections, immutable approvals, rate-aware scheduling, durable reconciliation, cancellation, private media processing and audit. Verify one explicitly budgeted request per account only after confirming current model access and commercial permissions.
 

@@ -185,6 +185,22 @@ test("an invite grants access to one client, promotion enables edits and revocat
     await expect(member.getByText("Member edit", { exact: true })).toHaveCount(
       0,
     );
+    // Restore the linked grant without a new code, cookie or database edit.
+    await manage.click();
+    await button(owner, "Restore access").click();
+    await button(owner, "Confirm restore").click();
+    await expect(sheet).toBeHidden();
+    await button(member, "Try again").click();
+    await expect(button(member, "Add contact")).toBeVisible();
+    await expect(
+      member.getByLabel("Client workspace", { exact: true }).locator("option"),
+    ).toHaveCount(1);
+    const restored = await member.request.get(studio, { headers });
+    expect(restored.status()).toBe(200);
+    expect(await restored.text()).not.toContain("Should never commit");
+    await denied(
+      await member.request.get("/api/crm?workspace=harbor", { headers }),
+    );
     expect(await member.pageErrors()).toEqual([]);
     expect(await owner.pageErrors()).toEqual([]);
   } finally {

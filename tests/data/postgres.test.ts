@@ -1,3 +1,4 @@
+import { verifyInventory, verifyRoles } from "./policy-inventory";
 import { claim, finish } from "../../src/server/jobs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,6 +41,73 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
   await writeFile(join(dir, "master.key"), key, { mode: 0o600 });
   await bootstrap(root, key);
   await root.exec("RESET ROLE");
+  await t.test(
+    "every migrated relation, role and policy matches its reviewed classification",
+    async () => {
+      await verifyRoles(root);
+      await verifyInventory(root);
+    },
+  );
+  await t.test(
+    "the inventory rejects drift even when a policy keeps its original name",
+    async () => {
+      // All changes are local to the disposable test cluster and rolled back.
+      const probes: [string, RegExp][] = [
+        [
+          `CREATE SCHEMA new_feature;
+           CREATE TABLE new_feature.unclassified (workspace_id text NOT NULL);
+           ALTER TABLE new_feature.unclassified ENABLE ROW LEVEL SECURITY;
+           ALTER TABLE new_feature.unclassified FORCE ROW LEVEL SECURITY`,
+          /exactly one classification/,
+        ],
+        [
+          "CREATE VIEW iam.unclassified AS SELECT 1 AS value",
+          /exactly one classification/,
+        ],
+        [
+          "ALTER TABLE crm.contact NO FORCE ROW LEVEL SECURITY",
+          /crm.contact FORCE RLS/,
+        ],
+        [
+          "ALTER POLICY read_granted ON crm.contact USING (false)",
+          /crm.contact policies/,
+        ],
+        ["REVOKE INSERT ON iam.audit FROM access_user", /iam.audit grants/],
+        [
+          "ALTER VIEW iam.effective_access RESET (security_invoker)",
+          /effective_access options/,
+        ],
+        [
+          "ALTER TABLE iam.membership DISABLE TRIGGER suspend_jobs",
+          /membership triggers/,
+        ],
+        [
+          "ALTER FUNCTION crm.has_access(text,text) RESET search_path",
+          /has_access.*search path/,
+        ],
+      ];
+      for (const [sql, message] of probes) {
+        await assert.rejects(
+          root.transaction(async (tx) => {
+            await tx.exec(sql);
+            await verifyInventory(tx);
+            throw Error("Inventory missed drift");
+          }),
+          message,
+        );
+      }
+      await assert.rejects(
+        root.transaction(async (tx) => {
+          await tx.exec("REVOKE job_user FROM groovy_worker");
+          await verifyRoles(tx);
+          throw Error("Inventory missed a role change");
+        }),
+        /Role membership/,
+      );
+      await verifyInventory(root);
+      await verifyRoles(root);
+    },
+  );
   await root.transaction(async (tx) => {
     await tx.exec("DELETE FROM iam.key_binding");
     await assert.rejects(verifyKey(tx, key, true), /verification failed/);
@@ -192,37 +260,134 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
     password: newToken(),
   });
   assert.ok(rep);
+  await t.test(
+    "each denied privileged operation leaves one redacted decision for the actor",
+    async () => {
+      const { id: actor } = (await store.session(rep)).data as { id: string };
+      const marker = "audit-canary-" + randomUUID();
+      const denied = { status: 403, code: "ACCESS_DENIED" };
+      const names = [
+        "crm.read",
+        "crm.create",
+        "crm.edit",
+        "agency.staff",
+        "support.access",
+        "portfolio.create",
+      ];
+      for (const method of ["GET", "POST", "PATCH"] as const)
+        await assert.rejects(
+          store.execute(rep, second.workspaceId, method, { name: marker }),
+          denied,
+        );
+      for (const area of ["team", "integrations", "jobs"] as const) {
+        names.push(area + ".read", area + ".change");
+        await assert.rejects(store.manage(rep, "studio", area), denied);
+        await assert.rejects(
+          store.manage(rep, "studio", area, { secret: marker }),
+          denied,
+        );
+      }
+      await assert.rejects(
+        store.staff(rep, { action: "list", agencyId: "primary" }),
+        denied,
+      );
+      await assert.rejects(
+        store.support(rep, {
+          action: "approve",
+          workspace: "studio",
+          email,
+          reason: marker,
+        }),
+        denied,
+      );
+      await assert.rejects(
+        store.provision(rep, {
+          action: "client",
+          agencyId: "primary",
+          requestId: randomUUID(),
+          clientName: marker,
+        }),
+        denied,
+      );
+      const { rows } = await root.query<{
+        action: string;
+        request_id: string;
+        workspace_id: string | null;
+      }>(
+        "SELECT * FROM iam.audit WHERE actor_id=$1 AND result='ACCESS_DENIED'",
+        [actor],
+      );
+      assert.deepEqual(rows.map((r) => r.action).sort(), names.sort());
+      assert.equal(new Set(rows.map((r) => r.request_id)).size, names.length);
+      assert.ok(rows.every((r) => r.workspace_id === null));
+      const serialized = JSON.stringify(rows);
+      for (const sensitive of [
+        marker,
+        email,
+        second.workspaceId,
+        rep,
+        digest(rep),
+        "rep@example.test",
+      ])
+        assert.ok(!serialized.includes(sensitive));
+    },
+  );
+  await t.test(
+    "turning off agency delegation suspends work and preserves the independent grant",
+    async () => {
+      await store.staff(token, {
+        action: "add",
+        agencyId: "primary",
+        email: "rep@example.test",
+        assignments: [{ workspaceId: "harbor", role: "editor" }],
+      });
+      await store.execute(rep, "harbor", "POST", { name: "Delegated work" });
+      const lease = await claim(worker);
+      assert.ok(lease && lease.workspace === "harbor");
+      // Operators control this prototype entitlement. All end-user changes
+      // above go through the public store, including the direct team grant.
+      await root.exec(
+        "UPDATE iam.agency SET staff_enabled=false WHERE id='primary'",
+      );
+      await assert.rejects(store.execute(rep, "harbor", "GET"), {
+        status: 403,
+      });
+      assert.equal(
+        (await store.execute(rep, "studio", "GET")).workspaceId,
+        "studio",
+      );
+      await root.exec(
+        "UPDATE iam.agency SET staff_enabled=true WHERE id='primary'",
+      );
+      await assert.rejects(store.execute(rep, "harbor", "GET"), {
+        status: 403,
+      });
+      assert.equal(await finish(worker, lease, "done"), false);
+      assert.equal(await claim(worker), undefined);
+      const { rows } = await root.query(
+        "SELECT state,failure,lease FROM jobs.outbox WHERE id=$1",
+        [lease.id],
+      );
+      assert.deepEqual(rows, [
+        { state: "paused", failure: "access_changed", lease: null },
+      ]);
+      await inWorkspace(app, rep, "studio", async (tx) => {
+        const { rows } = await tx.query(`
+        SELECT count(*)::int AS visible,
+          count(*) FILTER (WHERE workspace_id <> 'studio')::int AS foreign_rows,
+          (SELECT count(*)::int FROM jobs.outbox) AS admin_jobs,
+          (SELECT count(*)::int FROM crm.integration) AS admin_connections
+        FROM crm.contact`);
+        assert.deepEqual(rows, [
+          { visible: 21, foreign_rows: 0, admin_jobs: 0, admin_connections: 0 },
+        ]);
+      });
+    },
+  );
   await assert.rejects(store.execute(rep, "harbor", "GET"), { status: 403 });
   await assert.rejects(store.execute("expired", "studio", "GET"), {
     status: 401,
   });
-  const tables = await root.query<{ name: string; forced: boolean }>(
-    `SELECT nspname||'.'||relname AS name,relrowsecurity AND relforcerowsecurity AS forced FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid WHERE nspname IN ('crm','iam','jobs') AND relkind IN ('r','p','v','m')`,
-  );
-  const directory = [
-    "account",
-    "agency",
-    "agency_member",
-    "agency_owner",
-    "audit",
-    "client",
-    "effective_access",
-    "enrollment",
-    "key_binding",
-    "membership",
-    "portfolio_request",
-    "session",
-    "setup_receipt",
-    "staff",
-    "throttle",
-  ].map((n) => "iam." + n);
-  assert.deepEqual(
-    tables.rows
-      .filter((r) => !r.forced)
-      .map((r) => r.name)
-      .sort(),
-    directory.sort(),
-  );
   const rollback = new Error("planned rollback");
   for (let i = 0; i < 1000; i++) {
     const id = ids[i % 4],

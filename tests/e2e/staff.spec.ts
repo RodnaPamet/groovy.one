@@ -78,6 +78,14 @@ test("agency roles on a phone and direct invitations on desktop stay independent
     await expect(
       member.getByRole("button", { name: /Harbor Dental/ }),
     ).toContainText("viewer");
+    const activeClient = member.getByLabel("Client workspace", { exact: true });
+    await activeClient.selectOption("harbor");
+    await expect(member.getByText("Emma Rose", { exact: true })).toBeVisible();
+    await expect(button(member, "Add contact")).toHaveCount(0);
+    await activeClient.selectOption("studio");
+    await expect(button(member, "Add contact")).toBeVisible();
+    await expect(member.getByText("Emma Rose", { exact: true })).toHaveCount(0);
+    await button(member, "Clients").click();
     const direct = await owner.request.post("/api/team?workspace=studio", {
       headers,
       data: { action: "invite", email, role: "viewer" },
