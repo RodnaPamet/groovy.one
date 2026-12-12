@@ -50,9 +50,10 @@ npm run verify
 | `npm run typecheck` and `npm run typecheck:ui` | Check the Next.js app and the complete UI workspace. |
 | `npm run test:data` | Test the route handlers and real SQL policies, persistence, failed transactions, encryption and validation. Enforce [server coverage floors](.c8rc.json). |
 | `npm run test:contracts` | Exercise both simulated provider contracts and their database boundaries with [per-file coverage floors](tools/contract-lab/.c8rc.json). |
+| `npm run verify:coverage` | Read both reports, reject missing or untested modules and compare the floors with a supplied base commit. |
 | `npm run build` then `npm run test:e2e` | Build and test desktop and phone workflows in Chromium. The suite starts a separate server on port 3219 with a temporary database. |
 
-Coverage floors apply only to the listed server and lab code. Preserve them in review and raise them when coverage improves. The broader mobile, accessibility and UI coverage goals are in the [quality plan](docs/agency-crm/mobile-quality.md).
+Coverage floors apply only to the listed server and lab code. Run `GROOVY_BASE_REVISION=$(git rev-parse origin/main) npm run verify` on a feature branch to reject lowered floors. Raise the floors when coverage improves. The broader mobile, accessibility and UI coverage goals are in the [quality plan](docs/agency-crm/mobile-quality.md).
 
 ## Design and planning
 
