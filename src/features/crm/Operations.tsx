@@ -3,7 +3,11 @@ import { useActionSignal } from "@/features/access/useActionSignal";
 import { useEffect, useState } from "react";
 import { RefreshCw, ContactRound, Milestone } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
-import { AccessError, request, messageFor } from "@/features/access/request";
+import {
+  AccessError,
+  useSessionRequest,
+  messageFor,
+} from "@/features/access/request";
 import type { JobSummary } from "@/server/types";
 import s from "./Operations.module.css";
 
@@ -37,6 +41,7 @@ export default function Operations({
   name: string;
   onDenied: () => void;
 }) {
+  const request = useSessionRequest();
   const begin = useActionSignal();
   const [rows, setRows] = useState<JobSummary[]>();
   const [error, setError] = useState("");
@@ -63,7 +68,7 @@ export default function Operations({
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [url, refresh, onDenied]);
+  }, [url, refresh, onDenied, request]);
   async function retry(job: JobSummary) {
     setBusy(true);
     setError("");

@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -33,7 +34,7 @@ const client = (agencyId: string, clientName: string) => ({
 function request(path: string, cookie: string, body?: unknown) {
   return new Request(origin + "/api/" + path, {
     method: body === undefined ? "GET" : "POST",
-    headers: { cookie, origin, "content-type": "application/json" },
+    headers: { ...sessionHeaders(cookie), origin, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 }

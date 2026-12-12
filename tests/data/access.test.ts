@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -30,7 +31,7 @@ function request(
   const query = workspace ? "?workspace=" + encodeURIComponent(workspace) : "";
   const method = body === undefined ? "GET" : "POST";
   return routes[resource][method](new Request(origin + "/api/" + resource + query, {
-    method, headers: { origin, cookie, "content-type": "application/json", ...headers },
+    method, headers: { origin, ...sessionHeaders(cookie), "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   }));
 }
@@ -147,6 +148,28 @@ test("session credentials and grants are rechecked by the HTTP routes on each re
   const teamChange = async (data: unknown, client = "studio"): Promise<Team> =>
     ok(await request("team", admin, client, data));
 
+  await t.test("protected reads, writes and logout reject stale or absent session tags", async () => {
+    const response = await request("session", admin);
+    const tag = response.headers.get("x-groovy-session");
+    assert.equal(tag, sessionHeaders(admin)["X-Groovy-Session"]);
+    assert.notEqual(tag, digest(admin.split("=")[1]));
+    assert.equal(response.headers.get("vary"), "Cookie, X-Groovy-Session");
+    assert.deepEqual(await ok(response), profile);
+    const stale = { "X-Groovy-Session": digest("a different session") };
+    for (const resource of ["crm", "team", "integrations"] as const) {
+      await denied(await request(resource, admin, "studio", undefined, stale), 401, "SESSION_CHANGED");
+      await denied(await request(resource, admin, "studio", {}, stale), 401, "SESSION_CHANGED");
+    }
+    const logout = await request("session", admin, "", { action: "logout" }, stale);
+    await denied(logout, 401, "SESSION_CHANGED");
+    assert.equal(logout.headers.has("set-cookie"), false);
+    await denied(await crm.GET(new Request(origin + "/api/crm", { headers: { cookie: admin } })), 401, "SESSION_CHANGED");
+    await denied(await request("session", admin + "; " + admin), 401, "AMBIGUOUS_SESSION");
+    await denied(await request("session", "groovy_session=invalid"), 401);
+    await denied(await request("crm", "", "studio", undefined, { "X-Groovy-Session": tag! }), 401, "UNAUTHENTICATED");
+    assert.deepEqual(await ok(await request("session", admin)), profile);
+  });
+
   await t.test("owner setup is single use, a password alone is insufficient and OTPs cannot be replayed", async () => {
     assert.equal(profile.email, owner);
     assert.equal(profile.workspaces.length, 2);
@@ -163,6 +186,12 @@ test("session credentials and grants are rechecked by the HTTP routes on each re
     assert.deepEqual(await ok(second), profile);
     const other = cookieOf(second);
     assert.ok(other !== admin);
+    const fresh = await request("session", other);
+    const old = await request("session", admin);
+    assert.notEqual(fresh.headers.get("x-groovy-session"), old.headers.get("x-groovy-session"));
+    await denied(await request("crm", other, "studio", undefined, {
+      "X-Groovy-Session": old.headers.get("x-groovy-session")!,
+    }), 401, "SESSION_CHANGED");
     await denied(await request("session", other.split("=")[0] + "=" + newToken()), 401);
     const logout = await request("session", other, "", { action: "logout" });
     assert.equal(logout.status, 200);
@@ -233,7 +262,7 @@ test("session credentials and grants are rechecked by the HTTP routes on each re
     await deniedRequest("crm", "studio", { name: "Forbidden" });
     const { id, version } = a.contacts[0];
     await denied(await crm.PATCH(new Request(origin + "/api/crm?workspace=studio", {
-      method: "PATCH", headers: { origin, cookie, "content-type": "application/json" },
+      method: "PATCH", headers: { origin, ...sessionHeaders(cookie), "content-type": "application/json" },
       body: JSON.stringify({ id, version, name: "Forbidden" }),
     })), 403, "ACCESS_DENIED");
     await deniedRequest("team", "studio");

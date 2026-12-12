@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -35,7 +36,7 @@ test("durable local events, leases and reviewed replay", async (t) => {
       method: body ? "POST" : "GET",
       headers: {
         origin,
-        cookie: "groovy_session=" + token,
+        ...sessionHeaders("groovy_session=" + token),
         "content-type": "application/json",
       },
       body: JSON.stringify(body),

@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID, randomBytes } from "node:crypto";
 
@@ -14,7 +15,7 @@ test("agency roles on a phone and direct invitations on desktop stay independent
   const email = "staff-" + randomUUID() + "@example.test";
   const owner = page;
   await owner.setViewportSize({ width: 360, height: 800 });
-  const headers = { Origin: new URL(baseURL!).origin };
+  const headers = await sessionHeaders(owner);
   const agency = await owner.request.post("/api/portfolio", {
     headers,
     data: {
@@ -96,12 +97,16 @@ test("agency roles on a phone and direct invitations on desktop stay independent
     await button(owner, "Confirm removal").click();
     await expect(row).toContainText("revoked");
     expect(
-      (await member.request.get("/api/crm?workspace=harbor")).status(),
+      (
+        await member.request.get("/api/crm?workspace=harbor", {
+          headers: await sessionHeaders(member),
+        })
+      ).status(),
     ).toBe(403);
     expect(
       (
         await member.request.post("/api/crm?workspace=studio", {
-          headers,
+          headers: await sessionHeaders(member),
           data: { name: "Blocked" },
         })
       ).status(),

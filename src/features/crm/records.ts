@@ -1,4 +1,4 @@
-import { AccessError } from "@/features/access/request";
+import { AccessError, type SessionRequest } from "@/features/access/request";
 import type {
   Contact,
   ContactInput,
@@ -36,28 +36,18 @@ export const matches = (c: Contact, q: string) =>
   ].some((field) => field.toLowerCase().includes(q.trim().toLowerCase()));
 
 export async function records(
+  request: SessionRequest,
   workspace: Workspace,
   change: ContactInput | ContactUpdate | undefined,
-  signal: AbortSignal,
 ): Promise<CrmData> {
   const url = "/api/crm?workspace=" + encodeURIComponent(workspace.id);
-  const response = await fetch(url, {
-    method: !change ? "GET" : "id" in change ? "PATCH" : "POST",
-    headers: change ? { "Content-Type": "application/json" } : {},
-    body: change && JSON.stringify(change),
-    signal,
-    cache: "no-store",
-  });
-  const result = await response.json();
-  if (!response.ok)
-    throw new AccessError(
-      response.status,
-      result.code,
-      result.error || "Unable to load records",
-    );
-  const scope = (result as CrmData).workspaces.find(
-    (w) => w.id === workspace.id,
+  const result = await request<CrmData>(
+    url,
+    change,
+    undefined,
+    change && "id" in change ? "PATCH" : undefined,
   );
+  const scope = result.workspaces.find((w) => w.id === workspace.id);
   if (
     result.workspaceId !== workspace.id ||
     scope?.agencyId !== workspace.agencyId ||

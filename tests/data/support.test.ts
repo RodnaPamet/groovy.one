@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -130,7 +131,7 @@ test("dedicated MFA operators can inspect only a live owner-approved client", as
       method: "POST",
       headers: {
         origin,
-        cookie: "groovy_session=" + owner,
+        ...sessionHeaders("groovy_session=" + owner),
         "content-type": "application/json",
       },
       body: JSON.stringify(approve),

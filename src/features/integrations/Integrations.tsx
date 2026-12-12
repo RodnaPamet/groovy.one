@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Unplug,
 } from "lucide-react";
+import { AccessError, useSessionRequest } from "@/features/access/request";
 import type { Integration } from "@/server/integrations";
 import s from "./Integrations.module.css";
 
@@ -221,6 +222,7 @@ function Connection({ item, send, busy, workspaceName }: { workspaceName: string
 }
 
 function Catalogue({ workspaceId, workspaceName, onDenied }: Props) {
+  const api = useSessionRequest();
   const [items, setItems] = useState<Integration[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState("");
@@ -238,28 +240,17 @@ function Catalogue({ workspaceId, workspaceName, onDenied }: Props) {
     setBusy(true);
     setProblem("");
     try {
-      const result = await fetch(endpoint, {
-        signal: controller.signal,
-        cache: "no-store",
-        ...(body && {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
-      });
+      const data = await api<Integration[]>(endpoint, body, controller.signal);
+      if (!controller.signal.aborted) setItems(data);
+    } catch (reason) {
       if (controller.signal.aborted) return;
-      if (result.status === 401 || result.status === 403) {
+      if (reason instanceof AccessError && (reason.status === 401 || reason.status === 403)) {
         setItems([]);
         deny.current();
-        return;
+      } else {
+        setProblem(reason instanceof AccessError ? reason.message :
+          "Could not verify the connection state. Refresh before retrying.");
       }
-      const data = await result.json();
-      if (controller.signal.aborted) return;
-      if (!result.ok) setProblem(data.error || "Refresh and try again.");
-      else setItems(data);
-    } catch {
-      if (!controller.signal.aborted)
-        setProblem("Could not verify the connection state. Refresh before retrying.");
     } finally {
       if (pending.current === controller) {
         pending.current = null;
@@ -274,7 +265,7 @@ function Catalogue({ workspaceId, workspaceName, onDenied }: Props) {
       pending.current?.abort();
       pending.current = null;
     };
-  }, [endpoint]);
+  }, [endpoint, api]);
 
   return (
     <section className={s.page} aria-labelledby="registry-title">

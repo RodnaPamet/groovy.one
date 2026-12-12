@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -206,7 +207,7 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
     const origin = process.env.GROOVY_DEMO_ORIGIN || "http://127.0.0.1:3000";
     const request = (method: string, query: string, value?: string, headers: HeadersInit = {}) =>
       handleCrm(new Request(origin + "/api/crm" + query, {
-        method, body: value, headers: { "content-type": "application/json", cookie: "groovy_session=" + token, ...headers },
+        method, body: value, headers: { "content-type": "application/json", ...sessionHeaders("groovy_session=" + token), ...headers },
       }), async () => store);
     const q = "?workspace=studio";
     const json = JSON.stringify({ name: "Kim" });

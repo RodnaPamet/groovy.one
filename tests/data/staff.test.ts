@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -39,7 +40,7 @@ test("agency assignments have independent scope, expiry and provenance", async (
         method: "POST",
         headers: {
           origin,
-          cookie: "groovy_session=" + token,
+          ...sessionHeaders("groovy_session=" + token),
           "content-type": "application/json",
         },
         body: JSON.stringify(body),

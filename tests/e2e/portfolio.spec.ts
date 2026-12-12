@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { CrmData } from "../../src/server/types";
@@ -12,6 +13,7 @@ async function activeWorkspace(page: Page, name: string) {
   const id = await selector.inputValue();
   expect(new URL(page.url()).searchParams.get("workspace")).toBe(id);
   const response = await page.request.get("/api/crm", {
+    headers: await sessionHeaders(page),
     params: { workspace: id },
   });
   expect(response.status()).toBe(200);
@@ -77,7 +79,7 @@ test.describe("agency permissions", () => {
     // must inherit neither the first client's contacts nor its memberships.
     const invitation = await page.request.post("/api/team", {
       params: { workspace: west.workspaceId },
-      headers,
+      headers: await sessionHeaders(page),
       data: { action: "invite", email, role: "editor" },
     });
     expect(invitation.status()).toBe(200);
@@ -143,7 +145,7 @@ test.describe("agency permissions", () => {
       await expect(button(member, "New agency")).toHaveCount(0);
       await expect(member.getByText(second, { exact: true })).toHaveCount(0);
       const denied = await member.request.post("/api/portfolio", {
-        headers,
+        headers: await sessionHeaders(member),
         data: {
           action: "client",
           agencyId,
@@ -156,6 +158,7 @@ test.describe("agency permissions", () => {
       expect(
         (
           await member.request.get("/api/crm", {
+            headers: await sessionHeaders(member),
             params: { workspace: east.workspaceId },
           })
         ).status(),
@@ -200,7 +203,9 @@ test.describe("phone onboarding", () => {
     expect(initial.workspaces).toMatchObject([
       { name: agency.firstClient, agency: agency.name, role: "admin" },
     ]);
-    const unrelated = await page.request.get("/api/crm?workspace=studio");
+    const unrelated = await page.request.get("/api/crm?workspace=studio", {
+      headers: await sessionHeaders(page),
+    });
     expect(unrelated.status()).toBe(403);
     await button(page, "Open navigation").tap();
     await button(page, "Clients").tap();
