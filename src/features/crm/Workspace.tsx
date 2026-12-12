@@ -31,7 +31,7 @@ import Operations from "./Operations";
 import Team from "@/features/access/Team";
 import Integrations from "@/features/integrations/Integrations";
 import { request, messageFor, AccessError } from "@/features/access/request";
-import type { Session } from "@/server/types";
+import type { Session, Workspace as ClientWorkspace } from "@/server/types";
 import Studio from "@/features/studio/Studio";
 import type {
   Contact,
@@ -55,6 +55,22 @@ const pages = [
 ] as const;
 type Page = (typeof pages)[number]["id"];
 
+function availablePages(role: ClientWorkspace["role"]) {
+  return pages.filter(({ id }) => {
+    if (id === "operations" || id === "integrations" || id === "team")
+      return role === "admin";
+    if (id === "creative") return role !== "viewer";
+    return true;
+  });
+}
+
+// Keep history tab-local. Never serialize forms, filters or search terms.
+function locationFor(workspace: string, page: Page = "overview") {
+  const params = new URLSearchParams({ workspace });
+  if (page !== "overview") params.set("view", page);
+  return window.location.pathname + "?" + params;
+}
+
 function workspaceChoices(workspaces: Session["workspaces"]) {
   const names = new Set<string>();
   const repeated = new Set<string>();
@@ -72,23 +88,35 @@ function workspaceChoices(workspaces: Session["workspaces"]) {
 export default function Workspace() {
   const [version, setVersion] = useState(0);
   const [session, setSession] = useState<Session | null>();
-  const [data, setData] = useState<CrmData>();
+  const [ready, setReady] = useState<{
+    data: CrmData;
+    page: Page;
+    signal: AbortSignal;
+  }>();
+  const active = useRef<AbortController | null>(null);
   const [problem, setProblem] = useState("");
   const refresh = useCallback(() => {
+    // Invalidate immediately, even before React disposes the previous tree.
+    active.current?.abort();
     setProblem("");
     setSession(undefined);
-    setData(undefined);
+    setReady(undefined);
     setVersion((v) => v + 1);
   }, []);
   const change = useCallback(
     (id: string) => {
-      const url = new URL(window.location.href);
-      url.searchParams.set("workspace", id);
-      window.history.pushState(null, "", url);
+      window.history.pushState(null, "", locationFor(id));
       refresh();
     },
     [refresh],
   );
+  const onDenied = useCallback(() => {
+    if (!ready || ready.signal.aborted) return;
+    // Leave the protected panel before rechecking access. A persistent denial
+    // must not reopen that panel and repeatedly retry its request.
+    window.history.replaceState(null, "", locationFor(ready.data.workspaceId));
+    refresh();
+  }, [ready, refresh]);
   const resetAccount = useCallback(() => {
     window.history.replaceState(null, "", window.location.pathname);
     try {
@@ -101,13 +129,15 @@ export default function Workspace() {
       await request("/api/session", { action: "logout" });
       resetAccount();
     } catch (e) {
-      setData(undefined);
+      setReady(undefined);
       setProblem(messageFor(e));
     }
   }
   useEffect(() => {
     const abort = new AbortController();
+    active.current = abort;
     const signal = abort.signal;
+    const params = new URLSearchParams(window.location.search);
     const initialize = async () => {
       try {
         const profile = await request<Session>(
@@ -118,18 +148,22 @@ export default function Workspace() {
         if (signal.aborted) return;
         setSession(profile);
         if (profile.support) return;
-        const url = new URL(window.location.href);
-        const id =
-          url.searchParams.get("workspace") ?? profile.workspaces[0]?.id;
-        if (!profile.workspaces.some((client) => client.id === id)) {
+        const ids = params.getAll("workspace");
+        const id = ids[0] ?? profile.workspaces[0]?.id;
+        const client = profile.workspaces.find((w) => w.id === id);
+        if (!client || ids.length > 1) {
           setProblem("No workspace access");
           return;
         }
-        const result = await records(id, undefined, signal);
+        const data = await records(client, undefined, signal);
         if (signal.aborted) return;
-        url.searchParams.set("workspace", id);
-        window.history.replaceState(null, "", url);
-        setData(result);
+        const views = params.getAll("view");
+        const page =
+          (ids.length === 1 && views.length === 1
+            ? availablePages(client.role).find((p) => p.id === views[0])?.id
+            : undefined) ?? "overview";
+        window.history.replaceState(null, "", locationFor(client.id, page));
+        setReady({ data, page, signal });
       } catch (e) {
         if (signal.aborted) return;
         if (e instanceof AccessError && e.status === 401) setSession(null);
@@ -192,7 +226,7 @@ export default function Workspace() {
 
   if (session?.support) return <SupportPortal signOut={signOut} />;
   if (session === null) return <SignIn onSuccess={resetAccount} />;
-  if (!data || !session)
+  if (!ready || !session)
     return (
       <div className="groovy-loading" role="status">
         <Logo />
@@ -227,12 +261,14 @@ export default function Workspace() {
     );
   return (
     <Client
-      key={session.id + ":" + data.workspaceId}
-      initial={data}
+      key={session.id + ":" + ready.data.workspaceId + ":" + version}
+      initial={ready.data}
+      initialPage={ready.page}
+      signal={ready.signal}
       session={session}
       change={change}
       signOut={signOut}
-      onDenied={refresh}
+      onDenied={onDenied}
     />
   );
 }
@@ -311,19 +347,23 @@ function WelcomeArt() {
 
 function Client({
   initial,
+  initialPage,
+  signal,
   change,
   session,
   signOut,
   onDenied,
 }: {
   initial: CrmData;
+  initialPage: Page;
+  signal: AbortSignal;
   session: Session;
   signOut: () => void;
   onDenied: () => void;
   change: (id: string) => void;
 }) {
   const [data, setData] = useState(initial);
-  const [page, setPage] = useState<Page>("overview");
+  const [page, setPage] = useState<Page>(initialPage);
   const [stage, setStage] = useState("");
   const [edit, setEdit] = useState<Contact | null | undefined>();
   const [query, setQuery] = useState("");
@@ -346,12 +386,16 @@ function Client({
       Add contact
     </Button>
   );
-  const views = pages.filter((v) => {
-    if (v.id === "operations" || v.id === "integrations" || v.id === "team")
-      return workspace.role === "admin";
-    if (v.id === "creative") return canEdit;
-    return true;
-  });
+  const views = availablePages(workspace.role);
+  const pageName = views.find((v) => v.id === page)?.name;
+  const context = workspace.name + " · " + workspace.agency;
+  useEffect(() => {
+    const original = document.title;
+    document.title = context + " | " + pageName + " | groovy.one";
+    return () => {
+      document.title = original;
+    };
+  }, [context, pageName]);
   const switcher = (
     <label className="crm-switch">
       <span className="tenant-glyph" aria-hidden>
@@ -405,6 +449,9 @@ function Client({
   }, [find]);
 
   function go(p: Page, filter = "") {
+    if (signal.aborted || !views.some(({ id }) => id === p)) return;
+    if (page !== p)
+      window.history.pushState(null, "", locationFor(workspace.id, p));
     setPage(p);
     setStage(filter);
     setFind(false);
@@ -424,8 +471,10 @@ function Client({
     setBusy(true);
     setError("");
     try {
-      setData(await records(data.workspaceId, change));
+      const result = await records(workspace, change, signal);
+      if (!signal.aborted) setData(result);
     } catch (e) {
+      if (signal.aborted) return;
       if (e instanceof AccessError && (e.status === 401 || e.status === 403))
         onDenied();
       throw e;
@@ -485,7 +534,7 @@ function Client({
   return (
     <AppShellFrame
       fullBleed
-      collapseStorageKey="groovy.nav-collapsed"
+      collapseStorageKey={`groovy.nav-collapsed:${session.id}:${workspace.id}`}
       sidebar={({ collapsed, onToggleCollapse }) => (
         <div className="groovy-rail">
           <Logo compact={collapsed} />
@@ -529,9 +578,7 @@ function Client({
           </button>
           {switcher}
           <span className="top-divider">/</span>
-          <span className="page-name">
-            {views.find((v) => v.id === page)?.name}
-          </span>
+          <span className="page-name">{pageName}</span>
           <button
             type="button"
             className="find-button"
@@ -564,21 +611,25 @@ function Client({
           />
         )}
         {page === "operations" && (
-          <Operations id={workspace.id} name={workspace.name} />
+          <Operations id={workspace.id} name={context} onDenied={onDenied} />
         )}
         {page === "team" &&
           session.agencies.some((a) => a.id === workspace.agencyId) && (
-            <SupportAdmin workspace={workspace.id} name={workspace.name} />
+            <SupportAdmin workspace={workspace.id} name={context} />
           )}
         {page === "team" && (
           <Team
             workspaceId={workspace.id}
-            workspaceName={workspace.name}
+            workspaceName={context}
             onDenied={onDenied}
           />
         )}
         {page === "integrations" && (
-          <Integrations workspaceId={workspace.id} onDenied={onDenied} />
+          <Integrations
+            workspaceId={workspace.id}
+            workspaceName={context}
+            onDenied={onDenied}
+          />
         )}
         {["overview", "contacts", "pipeline"].includes(page) && (
           <div className="groovy-head">
@@ -655,11 +706,12 @@ function Client({
           />
         )}
         {page === "creative" && (
-          <Studio workspaceId={workspace.id} workspaceName={workspace.name} />
+          <Studio workspaceId={workspace.id} workspaceName={context} />
         )}
       </div>
       {edit !== undefined && (
         <Editor
+          workspaceName={context}
           data={data}
           contact={edit}
           readOnly={!canEdit}
@@ -678,6 +730,7 @@ function Client({
       >
         {find && (
           <div>
+            <p className="find-context">{context}</p>
             <label>
               <Search size={18} />
               <input

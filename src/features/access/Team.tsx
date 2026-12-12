@@ -1,5 +1,6 @@
 "use client";
 
+import { useActionSignal } from "@/features/access/useActionSignal";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LockKeyhole, Plus } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
@@ -254,14 +255,17 @@ function AccessSheet({
     setConfirmation(next);
   }
 
+  const begin = useActionSignal();
   async function change(body: Change) {
     if (busy) return;
     const email = body.action === "invite" ? body.email : member?.email;
     if (!email) return;
     setBusy(true);
     setError("");
+    const signal = begin();
     try {
-      const result = await request<TeamData>(url, body);
+      const result = await request<TeamData>(url, body, signal);
+      if (signal.aborted) return;
       if (result.code) {
         onChange(result, "");
         setInvitation({ code: result.code, email });
@@ -276,10 +280,11 @@ function AccessSheet({
         close();
       }
     } catch (reason) {
+      if (signal.aborted) return;
       if (denied(reason)) onDenied();
       else setError(messageFor(reason));
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 

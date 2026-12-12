@@ -62,6 +62,15 @@ test("an invite grants access to one client, promotion enables edits and revocat
     await button(member, "Sign in").click();
     await expect(overview).toBeVisible();
 
+    const adminRequests: string[] = [];
+    member.on("request", (req) => {
+      if (new URL(req.url()).pathname === "/api/team")
+        adminRequests.push(req.url());
+    });
+    await member.goto("/?workspace=studio&view=team");
+    await expect(overview).toBeVisible();
+    await expect(member).toHaveURL("/?workspace=studio");
+    expect(adminRequests).toEqual([]);
     await expect(button(member, "Team")).toHaveCount(0);
     await expect(button(member, "Integrations")).toHaveCount(0);
     await expect(button(member, "Add contact")).toHaveCount(0);
@@ -129,10 +138,33 @@ test("an invite grants access to one client, promotion enables edits and revocat
       member.getByRole("button", { name: /^Member edit/ }),
     ).toBeVisible();
 
+    await member.getByRole("button", { name: /^Member edit/ }).click();
+    await member.getByLabel("Notes").fill("Should never commit");
     await manage.click();
     await button(owner, "Revoke access").click();
-    await button(owner, "Confirm revocation").click();
-    await expect(sheet).toBeHidden();
+
+    // Hold the editor's submit until revocation has committed. The UI must
+    // drop the stale sheet and records without a manual reload.
+    await member.route(
+      "**/api/crm?workspace=studio",
+      async (route) => {
+        expect(route.request().method()).toBe("PATCH");
+        await button(owner, "Confirm revocation").click();
+        await expect(sheet).toBeHidden();
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const rejected = member.waitForResponse(
+      (res) => res.url().endsWith(studio) && res.request().method() === "PATCH",
+    );
+    await button(member, "Save changes").click();
+    expect((await rejected).status()).toBe(403);
+    await expect(noAccess).toBeVisible();
+    await expect(member.getByRole("dialog")).toHaveCount(0);
+    await expect(member.getByText("Member edit", { exact: true })).toHaveCount(
+      0,
+    );
     // Check access using the same logged-in session before navigating away.
     await denied(await submit());
     await denied(await member.request.get(studio));

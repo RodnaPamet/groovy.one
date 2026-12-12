@@ -11,6 +11,7 @@ import type {
 
 export default function Editor({
   data,
+  workspaceName,
   contact,
   close,
   save,
@@ -18,6 +19,7 @@ export default function Editor({
 }: {
   readOnly: boolean;
   data: CrmData;
+  workspaceName: string;
   contact: Contact | null;
   close: () => void;
   save: (change: ContactInput | ContactUpdate) => Promise<void>;
@@ -46,12 +48,7 @@ export default function Editor({
       }}
       dismissible={!saving}
     >
-      <Sheet.Header
-        title={heading}
-        description={
-          data.workspaces.find((w) => w.id === data.workspaceId)?.name
-        }
-      />
+      <Sheet.Header title={heading} description={workspaceName} />
       <Sheet.Body>
         <form
           id="contact-form"
