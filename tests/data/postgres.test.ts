@@ -1,3 +1,5 @@
+import { integrations, type Integration } from "../../src/server/integrations";
+import { loadWorkspaceKey } from "../../src/server/workspace-keys";
 import { verifyInventory, verifyRoles } from "./policy-inventory";
 import { claim, finish } from "../../src/server/jobs";
 import { test } from "node:test";
@@ -524,5 +526,114 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
   assert.equal(
     (await store.execute(token, "studio", "GET")).contacts[0].name,
     "Probe studio",
+  );
+
+  await t.test(
+    "a revoked administrator cannot dispatch or commit a check, and earlier receipts survive",
+    async () => {
+      const workspace = third.workspaceId;
+      const provider = "scenario";
+      const manage = (body?: unknown) =>
+        store.manage(token, workspace, "integrations", body) as Promise<
+          Integration[]
+        >;
+      await manage({
+        action: "connect",
+        provider,
+        revision: 0,
+        config: { project: "demo-scope-3928" },
+      });
+      const checked = (
+        await manage({ action: "probe", provider, revision: 1 })
+      )[1];
+      assert.equal(checked.health, "verified");
+      assert.ok(checked.history[0].checkId);
+      await manage({ action: "rotate", provider, revision: 2 });
+      const setRevoked = async (revoked: boolean) => {
+        await root.query(
+          "UPDATE iam.membership SET revoked=$2 WHERE workspace_id=$1 AND role='admin'",
+          [workspace, revoked],
+        );
+      };
+      let calls = 0;
+      for (const stage of ["integrations.dispatch", "integrations.complete"]) {
+        // The service releases its database connection between authorization,
+        // dispatch and completion. Revoke the grant at each boundary.
+        try {
+          await assert.rejects(
+            integrations(
+              async (action, use) => {
+                if (action === stage) await setRevoked(true);
+                return inWorkspace(
+                  app,
+                  token,
+                  workspace,
+                  async (tx, scope) =>
+                    use(
+                      tx,
+                      scope.actor,
+                      await loadWorkspaceKey(tx, key, workspace, "integration"),
+                    ),
+                  "admin",
+                  action,
+                  root,
+                );
+              },
+              workspace,
+              { action: "probe", provider, revision: 3 },
+              async (input) => {
+                calls++;
+                assert.deepEqual(input, { provider, offline: false });
+                return {
+                  status: 200,
+                  body: Buffer.from(JSON.stringify({ provider, ok: true })),
+                };
+              },
+            ),
+            { code: "ACCESS_DENIED" },
+          );
+        } finally {
+          await setRevoked(false);
+        }
+        assert.equal(calls, stage === "integrations.dispatch" ? 0 : 1);
+        const restored = (await manage())[1];
+        assert.equal(restored.revision, 3);
+        assert.equal(restored.health, "unchecked");
+        assert.deepEqual(restored.history.slice(1), checked.history);
+        // Advance the expired grant only in this disposable test database.
+        await root.query(
+          "UPDATE crm.integration_probe SET started_at=started_at-interval '20 seconds' WHERE workspace_id=$1 AND revision=3",
+          [workspace],
+        );
+      }
+      await inWorkspace(app, token, workspace, async (tx) => {
+        const starts = await tx.query(
+          "SELECT DISTINCT workspace_id,id FROM crm.integration_probe",
+        );
+        assert.equal(starts.rows.length, 3);
+        assert.ok(starts.rows.every((row) => row.workspace_id === workspace));
+      });
+      await inWorkspace(app, token, "studio", async (tx) => {
+        assert.deepEqual(
+          (await tx.query("SELECT * FROM crm.integration_probe")).rows,
+          [],
+        );
+      });
+      await assert.rejects(
+        inWorkspace(app, token, workspace, (tx) =>
+          tx.query("UPDATE crm.integration_probe SET revision=4"),
+        ),
+        { code: "42501" },
+      );
+      await assert.rejects(
+        inWorkspace(app, token, workspace, (tx) =>
+          tx.query(
+            "INSERT INTO crm.integration_probe(workspace_id,provider,id,actor_id,binding_id,revision) SELECT workspace_id,provider,gen_random_uuid(),gen_random_uuid(),binding_id,revision FROM crm.integration WHERE workspace_id=$1",
+            [workspace],
+          ),
+        ),
+        { code: "42501" },
+      );
+    },
   );
 });
