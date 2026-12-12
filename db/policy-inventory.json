@@ -116,6 +116,25 @@
       ]
     },
     {
+      "name": "crm.workspace_key",
+      "scope": "workspace",
+      "grants": [
+        "access_user SELECT",
+        "app_user SELECT",
+        "provision_user INSERT",
+        "support_viewer SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "provision_key PERMISSIVE INSERT TO provision_user CHECK ((generation = 1) AND (status = 'active'::text) AND crm.may_provision(workspace_id))",
+        "read_key PERMISSIVE SELECT TO app_user USING ((status = 'active'::text) AND (((purpose = 'records'::text) AND crm.has_access(workspace_id, 'viewer'::text)) OR ((purpose = 'integration'::text) AND crm.has_access(workspace_id, 'admin'::text))))",
+        "reason_key PERMISSIVE SELECT TO access_user USING ((status = 'active'::text) AND (purpose = 'support'::text) AND (iam.approver(workspace_id) OR (EXISTS ( SELECT\n   FROM iam.support_grant g\n  WHERE ((g.workspace_id = workspace_key.workspace_id) AND ((g.operator_id)::text = current_setting('app.actor_id'::text, true)))))))",
+        "temporary_key PERMISSIVE SELECT TO support_viewer USING ((status = 'active'::text) AND (purpose = 'records'::text) AND crm.support_allowed(workspace_id))"
+      ]
+    },
+    {
       "name": "iam.account",
       "scope": "directory",
       "reason": "Credentials and encrypted identity shared across memberships.",

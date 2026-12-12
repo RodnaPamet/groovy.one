@@ -91,7 +91,7 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
     SELECT relname FROM pg_class WHERE relnamespace='crm'::regnamespace
     AND relkind='r' AND relrowsecurity AND relforcerowsecurity`);
   assert.deepEqual(tables.rows.map((r) => r.relname).sort(),
-    ["contact", "integration", "integration_event", "opportunity", "stage", "stage_change", "workspace"]);
+    ["contact", "integration", "integration_event", "opportunity", "stage", "stage_change", "workspace", "workspace_key"]);
   const query = (id: string, sql: string, params: unknown[] = []) =>
     inWorkspace(store.db, token, id, (tx) => tx.query(sql, params));
   const role = await query("studio", "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");

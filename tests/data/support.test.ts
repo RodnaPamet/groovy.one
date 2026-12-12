@@ -178,6 +178,10 @@ test("dedicated MFA operators can inspect only a live owner-approved client", as
           (await tx.query("SELECT * FROM crm.contact")).rows.length,
           20,
         );
+        assert.deepEqual(
+          (await tx.query("SELECT workspace_id,purpose FROM crm.workspace_key")).rows,
+          [{ workspace_id: "studio", purpose: "records" }],
+        );
         await tx.query("SELECT set_config('app.tenant_id','harbor',true)");
         assert.equal(
           (await tx.query("SELECT * FROM crm.contact")).rows.length,

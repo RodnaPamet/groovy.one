@@ -16,6 +16,8 @@ import { crmRepository } from "./crm";
 import { provision } from "./portfolio";
 import { loadKey } from "./key-source";
 import { verifyKey } from "./key-binding";
+import { migrateKeys } from "./key-migration";
+import { loadWorkspaceKey } from "./workspace-keys";
 import { workspaceCrypto } from "./protection";
 import { CrmError, requireWorkspace, validateContact } from "./validation";
 
@@ -42,7 +44,23 @@ export async function bootstrap(db: Database, key: Buffer) {
       await db.transaction((tx) => tx.exec(sql));
     }
   }
-  await db.transaction((tx) => verifyKey(tx, key));
+  await db.transaction(async (tx) => {
+    const {
+      rows: [state],
+    } = await tx.query<{ pending: boolean }>(
+      "SELECT to_regclass('crm.workspace_key') IS NULL AS pending",
+    );
+    await verifyKey(tx, key, !state.pending);
+    if (state.pending) {
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "009-workspace-keys.sql"),
+          "utf8",
+        ),
+      );
+      await migrateKeys(tx, key);
+    }
+  });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");
 }
@@ -196,7 +214,7 @@ function createStore(
       token,
       "portfolio.create",
       async (tx, user, requestId) => {
-        const result = await provision(tx, identity, user, body);
+        const result = await provision(tx, identity, key, user, body);
         await audit(
           tx,
           requestId,
@@ -265,7 +283,7 @@ function createStore(
         }
         return integrations(
           tx,
-          workspaceCrypto(key, "groovy.integration.v1/" + id),
+          await loadWorkspaceKey(tx, key, id, "integration"),
           id,
           scope.actor,
           body,
@@ -293,7 +311,7 @@ function createStore(
           const repository = crmRepository(
             tx,
             scope.id,
-            workspaceCrypto(key, scope.id),
+            await loadWorkspaceKey(tx, key, scope.id, "records"),
           );
           if (method !== "GET")
             await repository.save(
