@@ -1,0 +1,11 @@
+{
+  "all":true,
+  "include":["src/*.mjs"],
+  "check-coverage":true,
+  "per-file":true,
+  "reporter":["text","json-summary"],
+  "lines":100,
+  "statements":100,
+  "functions":100,
+  "branches":100
+}

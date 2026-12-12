@@ -1,0 +1,88 @@
+Inflect Compliance
+Copyright (c) Inflect Compliance contributors.
+
+This product includes third-party material as noted below.
+
+------------------------------------------------------------------------
+AI Guard rule taxonomy — pipelock (Apache License 2.0)
+------------------------------------------------------------------------
+The prompt-injection and secret/exfil (DLP) rule TAXONOMY used by the AI
+guard under `src/app-layer/ai/guard/` — the rule categories
+(ignore-previous / system-role-injection / instruction-override /
+tool-poisoning / exfil-directive; API key / bearer-or-JWT / private-key /
+seed-phrase / high-entropy-secret) and several of the pattern shapes in
+`src/app-layer/ai/guard/patterns.ts` — are ADAPTED from the pipelock
+project, used here under the terms of the Apache License, Version 2.0.
+
+pipelock is used as a taxonomy blueprint only. It is NOT a dependency of
+this project: no pipelock code is imported, linked, or redistributed; the
+guard is an independent TypeScript-native reimplementation.
+
+------------------------------------------------------------------------
+Agent-action receipts — pipelock (Apache License 2.0 CORE)
+------------------------------------------------------------------------
+inflect-compliance ingests and verifies mediator-signed AI-agent "action
+receipts" produced by pipelock (https://github.com/luckyPipewrench/pipelock),
+an "AI agent firewall for MCP security".
+
+We use ONLY the pipelock Apache-2.0-licensed CORE receipt format (the
+`action_record` container with a top-level Ed25519 `signature` / `signer_key`
+and hash-chain fields). We do NOT use, link, bundle, or depend on any pipelock
+feature governed by the Elastic License 2.0 (the "fleet" features, including the
+`fleet-receipt` DSSE envelope format).
+
+No pipelock source code is vendored or redistributed here. We do not depend on
+any pipelock npm package (there is no TypeScript verifier SDK); the Ed25519
+signature is verified natively using Node's built-in `crypto` module against the
+CORE receipt canonicalization. Portions of pipelock governed by the Elastic
+License 2.0 are NOT used by this product.
+
+------------------------------------------------------------------------
+Apache License, Version 2.0
+------------------------------------------------------------------------
+You may obtain a copy of the Apache License, Version 2.0 at:
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+
+------------------------------------------------------------------------
+OpenShell Agent Skills — ai-openshell/openshell (Apache License 2.0)
+------------------------------------------------------------------------
+Four Agent Skills under `.claude/skills/` are REDISTRIBUTED COPIES of files
+from the ai-openshell/openshell project (formerly NVIDIA/OpenShell), used
+under the terms of the Apache
+License, Version 2.0:
+
+  .claude/skills/debug-inference/SKILL.md
+  .claude/skills/debug-openshell-cluster/SKILL.md
+  .claude/skills/debug-openshell-cluster/references/supervisor-middleware.md
+  .claude/skills/generate-sandbox-policy/SKILL.md
+  .claude/skills/generate-sandbox-policy/examples.md
+  .claude/skills/openshell-cli/SKILL.md
+
+Source: https://github.com/ai-openshell/openshell
+Commit: 152c59d3178039e3fbb4a5595f9fff7216a6be92 (tag v0.1.10, 2026-11-24)
+Licence text: .claude/skills/LICENSE-Apache-2.0.txt
+Manifest of SHA-256 hashes: .claude/skills/VENDORED.md
+
+Unlike the pipelock taxonomy above, this IS redistribution: the files are
+copied into this repository byte-for-byte and unmodified. Upstream ships no
+NOTICE file at that commit, so there is no upstream NOTICE content to carry.
+
+These are DEVELOPER TOOLING for engineers working on this repository. The
+product runtime never loads them; no product code, workflow, or Flue skill
+references them. Local guidance on where this repository's standards differ
+from what they teach is in .claude/skills/OPENSHELL-LOCAL-NOTES.md.
+
+------------------------------------------------------------------------
+Noto Sans — The Noto Project Authors (SIL Open Font License 1.1)
+------------------------------------------------------------------------
+The report fonts `src/data/fonts/NotoSans-Regular.ttf` and
+`src/data/fonts/NotoSans-Bold.ttf` are REDISTRIBUTED, unmodified, from the
+Noto Sans family (https://github.com/notofonts/latin-greek-cyrillic),
+Copyright 2022 The Noto Project Authors. They are embedded, subset, into the
+PDF reports the product generates. The licence is beside them in
+`src/data/fonts/OFL.txt`.

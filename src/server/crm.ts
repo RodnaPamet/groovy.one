@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import type { Transaction } from "@electric-sql/pglite";
+import { stages, workspaces } from "./fixtures";
+import { type WorkspaceCrypto } from "./protection";
+import { CrmError } from "./validation";
+import type { Contact, ContactInput, ContactUpdate, CrmData, Stage } from "./types";
+
+type ContactRow = {
+  id: string;
+  version: number;
+  created_at: Date;
+  name_enc: Uint8Array;
+  email_enc: Uint8Array;
+  phone_enc: Uint8Array;
+  company_enc: Uint8Array;
+  owner_enc: Uint8Array;
+  notes_enc: Uint8Array;
+  source_enc: Uint8Array;
+  opportunity_id: string;
+  title_enc: Uint8Array;
+  stage_id: string;
+  value_cents: number | bigint;
+};
+
+function decode(row: ContactRow, crypto: WorkspaceCrypto): Contact {
+  return {
+    id: row.id,
+    version: row.version,
+    createdAt: row.created_at.toISOString(),
+    name: crypto.open(row.id, "contact.name", row.name_enc),
+    email: crypto.open(row.id, "contact.email", row.email_enc),
+    phone: crypto.open(row.id, "contact.phone", row.phone_enc),
+    company: crypto.open(row.id, "contact.company", row.company_enc),
+    owner: crypto.open(row.id, "contact.owner", row.owner_enc),
+    source: crypto.open(row.id, "contact.source", row.source_enc),
+    notes: crypto.open(row.id, "contact.notes", row.notes_enc),
+    opportunity: {
+      id: row.opportunity_id,
+      value: Number(row.value_cents) / 100,
+      title: crypto.open(row.opportunity_id, "opportunity.title", row.title_enc),
+      stageId: row.stage_id,
+    },
+  };
+}
+
+const selectContact = `
+  SELECT c.*, o.id AS opportunity_id, o.title_enc, o.value_cents, o.stage_id
+  FROM crm.contact c JOIN crm.opportunity o
+  ON c.workspace_id = o.workspace_id AND c.id = o.contact_id
+  WHERE c.workspace_id = $1`;
+
+export function crmRepository(tx: Transaction, workspaceId: string, crypto: WorkspaceCrypto) {
+  async function snapshot(): Promise<CrmData> {
+    const { rows: stages } = await tx.query<Stage>(
+      "SELECT id, name FROM crm.stage WHERE workspace_id = $1 ORDER BY position",
+      [workspaceId],
+    );
+    const { rows } = await tx.query<ContactRow>(selectContact + " ORDER BY c.created_at DESC, c.id", [workspaceId]);
+    return { workspaceId, workspaces, stages, contacts: rows.map((row) => decode(row, crypto)) };
+  }
+
+  async function save(input: ContactInput | ContactUpdate, createdAt = new Date()) {
+    let previous: Contact | undefined;
+    if ("id" in input) {
+      // Lock the aggregate root before updating its deal or writing history.
+      const { rows } = await tx.query<ContactRow>(selectContact + " AND c.id = $2 FOR UPDATE OF c",
+        [workspaceId, input.id]);
+      if (!rows[0]) throw new CrmError(404, "CONTACT_NOT_FOUND", "Contact not found.");
+      if (rows[0].version !== input.version) {
+        throw new CrmError(409, "VERSION_CONFLICT", "This contact has changed. Refresh and try again.");
+      }
+      previous = decode(rows[0], crypto);
+    }
+
+    const id = previous?.id ?? randomUUID();
+    const deal = previous?.opportunity;
+    const opportunityId = deal?.id ?? randomUUID();
+    const stage = input.stageId ?? deal?.stageId ?? stages[0].id;
+    const name = input.name ?? previous!.name;
+    const company = input.company ?? previous?.company ?? "";
+    const email = input.email ?? previous?.email ?? "";
+    const title = (input.title ?? deal?.title) || company || name;
+    const cents = Math.round((input.value ?? deal?.value ?? 0) * 100);
+    const version = (previous?.version ?? 0) + 1;
+    const fields = [
+      workspaceId, id,
+      crypto.seal(id, "contact.name", name),
+      crypto.seal(id, "contact.email", email),
+      crypto.seal(id, "contact.phone", input.phone ?? previous?.phone ?? ""),
+      crypto.seal(id, "contact.company", company),
+      crypto.seal(id, "contact.owner", (input.owner ?? previous?.owner) || "Unassigned"),
+      crypto.seal(id, "contact.source", (input.source ?? previous?.source) || "Manual"),
+      crypto.seal(id, "contact.notes", input.notes ?? previous?.notes ?? ""),
+      crypto.emailIndex(email),
+    ];
+    const opportunity = [
+      workspaceId, opportunityId, stage,
+      crypto.seal(opportunityId, "opportunity.title", title), cents,
+    ];
+    if (previous) {
+      await tx.query(`
+        UPDATE crm.contact SET name_enc=$3, email_enc=$4, phone_enc=$5, company_enc=$6,
+          owner_enc=$7, source_enc=$8, notes_enc=$9, email_index=$10, version=version+1
+        WHERE workspace_id=$1 AND id=$2`, fields);
+      await tx.query(`
+        UPDATE crm.opportunity SET stage_id=$3, title_enc=$4, value_cents=$5
+        WHERE workspace_id=$1 AND id=$2`, opportunity);
+    } else {
+      await tx.query(`
+        INSERT INTO crm.contact (workspace_id, id, name_enc, email_enc, phone_enc, company_enc,
+          owner_enc, source_enc, notes_enc, email_index, created_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [...fields, createdAt.toISOString()]);
+      await tx.query(`
+        INSERT INTO crm.opportunity (workspace_id, id, stage_id, title_enc, value_cents, contact_id)
+        VALUES ($1,$2,$3,$4,$5,$6)`, [...opportunity, id]);
+    }
+    if (deal?.stageId !== stage) {
+      await tx.query(`
+        INSERT INTO crm.stage_change
+          (workspace_id, opportunity_id, version, from_stage, to_stage, changed_at)
+        VALUES ($1,$2,$3,$4,$5,$6)`,
+        [workspaceId, opportunityId, version, deal?.stageId ?? null, stage, createdAt.toISOString()]);
+    }
+  }
+  return { save, snapshot };
+}

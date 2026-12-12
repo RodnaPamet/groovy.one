@@ -1,0 +1,1026 @@
+@import "@fontsource-variable/inter";
+@import "tailwindcss";
+@config "../../tailwind.config.js";
+
+@import '../styles/tokens.css';
+
+/* Tailwind's source set, declared for the shared-UI package (#3046, §4/§5.4).
+ *
+ * READ THE MEASUREMENT BEFORE TRUSTING THIS LINE. The design doc predicted that
+ * Tailwind would silently fail to generate the package's classes, because the
+ * `content` glob in `tailwind.config.js` is rooted at `./src` and does not reach
+ * the packages directory. That prediction is FALSE at Tailwind 4.3.3 here, and
+ * the control that proves it is why this comment exists rather than a claim:
+ * compiling this file through the real postcss chain emits an arbitrary-value
+ * utility written only inside `packages/ui/src/` with this line present AND with
+ * it removed — byte-identical output, 248,903 bytes either way. The reason is
+ * that v4's automatic source detection scans the whole repository from the cwd,
+ * not the legacy config's glob; probes planted in `scripts/` and `infra/` were
+ * picked up too, and neither is matched by `content`.
+ *
+ * So this is NOT the fix for a present defect, and anyone debugging missing
+ * styles should not stop here satisfied. It is kept because it makes the
+ * dependency explicit and because the auto-detection that currently covers the
+ * path has exclusions this does not depend on: it skips `node_modules`, so a
+ * future consumption of `@inflect/ui` as a real dependency rather than a
+ * workspace path needs the directive, and it skips anything `.gitignore`
+ * excludes.
+ *
+ * A missing `@source` path is NOT an error either — that was the second thing
+ * measured and the second prediction to fail. Compiling with
+ * `packages/ui/src/` moved away exits 0 with an empty stderr and output 92 bytes
+ * shorter (exactly the probe's two utilities), so the directive is silently
+ * ignored rather than enforced. It still lands in the same commit as the
+ * directory, but for cohesion, not because either half breaks alone.
+ *
+ * Placed AFTER the tokens `@import` so no `@import` rule ever follows a
+ * non-`@import` at-rule in this file. */
+@source "../../packages/ui/src";
+
+/* Prose is not a source of classes. Auto-detection reads every file git
+ * tracks, so a doc that NAMES a class family generates it: a `text-` class
+ * whose arbitrary value is `var(--brand-*)`, written in
+ * docs/shared-ui-package-design.md, became `color: var(--brand-*)`, which
+ * the strict CSS parser in `next dev`
+ * (Turbopack) refuses, and every page 500'd in development. Markdown also
+ * contributed ~10 KB of rules that no page uses. The lenient postcss chain
+ * behind `next build --webpack` emits the same rule without complaint, so
+ * production never showed it; `tests/guards/globals-css-parses-strictly.test.ts`
+ * runs the compiled sheet through that strict parser so CI does. */
+@source not "../../**/*.md";
+
+/* ──────────────────────────────────────────────────────────────────
+ * Legacy Inflect color aliases.
+ *
+ * These `--bg-primary` / `--text-primary` / `--brand` names predate
+ * the Epic 51 semantic token system in `src/styles/tokens.css`. They
+ * now delegate to the canonical tokens so a single theme flip changes
+ * both surfaces. Do NOT extend this alias list — point new code at
+ * `--bg-*` / `--content-*` / `--border-*` / `--brand-*` directly.
+ * ────────────────────────────────────────────────────────────────── */
+:root {
+  --bg-primary:    var(--bg-page);
+  --bg-secondary:  var(--bg-default);
+  --bg-card:       var(--bg-default);
+  --bg-hover:      var(--bg-muted);
+  --text-primary:  var(--content-emphasis);
+  --text-secondary: var(--content-muted);
+  --border-color:  var(--border-default);
+  --brand:         var(--brand-default);
+  --brand-hover:   var(--brand-muted);
+  --success:       var(--content-success);
+  --warning:       var(--content-warning);
+  --danger:        var(--content-error);
+  --critical:      var(--content-error);
+}
+
+body {
+  font-family: 'Inter Variable', system-ui, sans-serif;
+  background: var(--bg-page);
+  color: var(--content-emphasis);
+}
+
+/* List-page-shell document lock.
+   At md+ (≥768px) the document is locked to viewport height with
+   overflow: hidden. Anything that overflows MUST own its own scroll
+   context — this makes the "the page scrolls" failure mode
+   structurally impossible.
+   Below md the document scrolls naturally so mobile touch behaviour
+   stays predictable.
+   Print mode releases the lock so the printer sees the full document. */
+@media (min-width: 768px) {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+@media print {
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-page); }
+::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 3px; }
+
+/* ──────────────────────────────────────────────────────────────────
+ * EVERY class-keyed recipe below this line lives inside a `@layer`.
+ *
+ * In Tailwind v4 an UNLAYERED rule beats a layered one at equal
+ * specificity regardless of source order, and v4 emits every generated
+ * utility inside `@layer utilities`. So an unlayered `.foo { … }` in
+ * this file silently swallows every `className` utility that touches the
+ * same property — the class is present either way and only the computed
+ * value differs, which is why nobody noticed for the lifetime of the
+ * file. #3143 fixed `.glass-card`; #3153 fixed the remaining eight
+ * recipes and added the guard that closes the class of defect:
+ * `tests/guards/globals-css-recipes-are-layered.test.ts` fails if a
+ * class-keyed rule lands outside a layer without a written exemption.
+ *
+ * Cascade layers are compared BEFORE specificity, which is why the
+ * descendant rules (`.data-table td`, 0,1,1) also stop beating a plain
+ * utility (0,1,0) once both are layered.
+ * ────────────────────────────────────────────────────────────────── */
+
+/* Glass card effect — uses semantic glass tokens so light/dark theme toggle flips both.
+ *
+ * `@layer components` is LOAD-BEARING, and it is the whole fix for #3119.
+ * Tailwind v4's `@import "tailwindcss"` declares `@layer theme, base,
+ * components, utilities;` and emits every utility inside `@layer utilities`.
+ * An UNLAYERED rule beats a layered one at equal specificity regardless of
+ * source order — so while these two rules sat outside every layer, a
+ * `className` utility on a `.glass-card` element was silently dropped. Measured
+ * before the fix, in headless Chromium against the real postcss build:
+ *
+ *   `glass-card p-4 … pr-9`  →  padding-right 16px (not 36px)   ← #3119
+ *   `glass-card p-6`         →  padding 16px / 20px (not 24px)
+ *   `glass-card p-12`        →  padding 16px / 20px (not 48px)
+ *
+ * `cardVariants` maps `elevation="raised"` (the DEFAULT) to `glass-card`, so
+ * that hit every `<Card>`: all four `density` rungs resolved to this rule's
+ * p-4/md:p-5 instead of their own padding, and every `<Card className="bg-…"
+ * / "border-…">` call site lost its background/border to this rule's
+ * (measured at four of them — risks/dashboard's `border-border-error`,
+ * tests/runs' `border-l-4`, OnboardingBanner's `bg-gradient-to-r` and
+ * kpi-filter-card's selected `bg-bg-elevated`; all four now match a
+ * no-`.glass-card` control exactly).
+ * Inside `components` the utilities layer wins, which is the point of a
+ * component recipe: the recipe is the default, `className` overrides it.
+ *
+ * Both `.glass-card` rules live here together. Splitting them would leave the
+ * same class half-layered — padding overridable, background/border not.
+ * DO NOT move either rule back out of the layer.
+ *
+ * #3153 — this comment used to end with a parenthetical reading
+ * "`.surface-popup-texture` below is deliberately left unlayered; no element
+ * carries both classes". That reasoning answered the wrong question and the
+ * rule has been layered. Whether two RECIPES co-occur is irrelevant to this
+ * defect: the thing that gets swallowed is a `className` UTILITY, and
+ * `.surface-popup-texture` swallowed them just as happily — measured in the
+ * same headless-Chromium harness, `surface-popup-texture shadow-none` kept the
+ * recipe's two-layer box-shadow instead of dropping it.
+ */
+@layer components {
+  .glass-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    @apply p-4 md:p-5;
+  }
+}
+
+/*
+ * B3 (2026-06-07) — pop-up surface texture (modals / sheets / notifications).
+ * A brand-tinted focal glow: a whisper of brand colour pooled at the centre,
+ * fading to the base surface, then a hair darker at the edges so the eye is
+ * drawn inward. Paired with an "elegant" border (base border tinted with a
+ * touch of brand) and a top inner-highlight hairline (glass edge) over the
+ * drop shadow. Resolves per-theme via the --bg-default / --brand-default /
+ * --border-default tokens, so one class serves METRO dark + the light theme.
+ *
+ * Layered in #3153. The rule sets background / border / box-shadow, so it was
+ * eating any `bg-*`, `border-*` or `shadow-*` a call site passed. Measured: of
+ * the 8 `className` sites (modal ×2, popover ×2, sheet, undo-toast,
+ * ProcessTemplateModal, TemplateLibraryModal) NONE passes one of those three
+ * today, so layering it changes nothing on screen right now — it closes the
+ * hole rather than fixing a live symptom. `src/components/ui/modal.tsx` has a
+ * comment saying this class "owns background + border"; that is still true as
+ * the DEFAULT, and a `bg-*` on the call site now wins, which is the point.
+ */
+@layer components {
+  .surface-popup-texture {
+    /* Focal glow drawn toward the top — the eye enters a pop-up from its
+     * leading edge, so the brand pool sits at `top center`, not dead
+     * centre, and the warm wash reaches further down the surface (78%)
+     * before the vignette. Calibrated to the OS-vibrancy range: at the
+     * original 4%/6% the wash was sub-perceptual on both themes (the
+     * "no texture landed" report). */
+    background:
+      radial-gradient(
+        ellipse 120% 80% at 50% 0%,
+        color-mix(in srgb, var(--bg-default), var(--brand-default) 10%) 0%,
+        color-mix(in srgb, var(--bg-default), var(--brand-default) 4%) 42%,
+        var(--bg-default) 78%,
+        color-mix(in srgb, var(--bg-default), black 9%) 100%
+      );
+    border: 1px solid
+      color-mix(in srgb, var(--border-default), var(--brand-default) 22%);
+    box-shadow:
+      inset 0 1px 0 0 color-mix(in srgb, var(--bg-default), white 20%),
+      var(--shadow-lg);
+  }
+}
+
+/* ──────────────────────────────────────────────────────────────────
+ * Status badges — retired (PR-2, 2026-05-08).
+ *
+ * The `.badge` / `.badge-success` / `.badge-warning` / `.badge-danger` /
+ * `.badge-info` / `.badge-neutral` CSS class layer was removed in PR-2
+ * after every call site migrated to `<StatusBadge variant="…">` from
+ * `src/components/ui/status-badge.tsx`. The CVA variant carries a11y
+ * labels and icon slots out of the box, plus subtle/emphasis tiers
+ * the CSS layer never had. The eradication ratchet at
+ * `tests/guards/legacy-badge-eradication.test.ts` keeps the classes
+ * from coming back.
+ * ────────────────────────────────────────────────────────────────── */
+
+/* ──────────────────────────────────────────────────────────────────
+ * Buttons (legacy class layer) — retired (#3153, 2026-10-03).
+ *
+ * `.btn`, `.btn-primary`, `.btn-secondary`, `.btn-danger`, `.btn-success`,
+ * `.btn-ghost`, `.btn-xs`, `.btn-sm`, `.btn-lg` and `.btn:focus-visible`
+ * were DELETED rather than layered, because they applied to no element in
+ * the product. The measurement, re-run at the time of deletion:
+ *
+ *   - `btn` as a whitespace-delimited token inside a `className`/`class`
+ *     string: 0 occurrences across all 2,813 `src/**` .ts/.tsx files.
+ *     Every one of the 382 `btn` substring hits in `src/` is an
+ *     `id="…-btn"` / `data-testid` attribute, prose in a comment, or a
+ *     `--btn-*` custom property.
+ *   - `tests/unit/legacy-ui-ratchet.test.ts` has `BASELINES.btn: 0` and
+ *     asserts `actual <= 0` — the `.btn` → `<Button>` migration finished
+ *     on 2026-05-08 (#8bcf699) and the ratchet has been locked at the
+ *     floor since.
+ *   - Outside `src/`: no HTML/Handlebars/MJML template exists in the repo,
+ *     `src/lib/email` and `src/lib/pdf` emit no `class=` attribute, and
+ *     `tests/e2e` selects buttons by `#…-btn` id, never by a `.btn` class.
+ *     `public/swagger-ui/swagger-ui.css` has its own `.btn` rules, but
+ *     `/api/docs` is a route handler returning standalone HTML that never
+ *     loads this stylesheet.
+ *
+ * The live replacement is `<Button variant="…">`
+ * (`src/components/ui/button.tsx` + `button-variants.ts`).
+ *
+ * The `--btn-*` CUSTOM PROPERTIES are untouched and still load-bearing. There
+ * are EXACTLY EIGHT, they all live in `src/styles/tokens.css` (zero in this
+ * file), and all eight have a runtime consumer:
+ *   - `--btn-still-top` / `-lift` / `-bot` / `-press` / `-danger` /
+ *     `-danger-deep` / `-danger-lift`  →  `components/ui/button-variants.ts`
+ *   - `--btn-gradient-primary`         →  `dashboard/PostureHeroCard.tsx`
+ *     (`bg-[image:var(--btn-gradient-primary)]`)
+ * Only rules keyed on a `.btn*` SELECTOR were dead.
+ * `tests/unit/theme-provider.test.ts` asserts both halves — the selectors are
+ * gone, the eight tokens remain and each is read — and asserts the set is
+ * closed, so nothing can read a `--btn-*` token tokens.css does not define.
+ *
+ * `--btn-ambient-*` and `--btn-iridescent-gradient` are NOT in that set, and
+ * #3153's brief said `control-variants.ts` reads them. It does not: they were
+ * deleted on 2026-07-28 (see
+ * docs/implementation-notes/2026-07-28-retire-dead-button-tokens.md) and all
+ * that survives in `control-variants.ts` is a docblock naming them. Its
+ * runtime reads are `--ctrl-edge-rest` / `-hover` / `-focus`.
+ * ────────────────────────────────────────────────────────────────── */
+
+/* Inputs — tokenised so forms track the active theme.
+ *
+ * Layered in #3153, and this is the one that mattered: 96 `className` sites
+ * carry the `input` token, and 13 of them pass a utility that clashes with a
+ * property this recipe sets AT A DIFFERENT VALUE, so 13 elements change
+ * appearance. (The other 83 are value-identical or don't clash: 51 pass only
+ * `w-full`, which this rule already sets to 100%; 9 pass `text-sm`, which it
+ * already sets; 23 pass nothing that touches these properties.) The changed
+ * sites are listed in the #3153 report — the loudest is
+ * `RichTextEditor.tsx`'s markdown pane, which asked for
+ * `rounded-none border-0 border-t bg-transparent focus:ring-0` and got none of
+ * it.
+ *
+ * `select.input` / `textarea.input` are 0,1,1 and so beat a 0,1,0 utility on
+ * specificity alone — but layers are compared BEFORE specificity, so they are
+ * layered here too and a utility now wins. That is what makes
+ * `risks/ai/page.tsx`'s two `resize-none` textareas finally lose their resize
+ * grip. Splitting them out would leave `.input` half-layered, the exact shape
+ * #3143's comment warns about.
+ */
+@layer components {
+  .input {
+    @apply w-full rounded-lg px-3 py-2 text-sm transition-all duration-200
+      placeholder-content-subtle
+      focus:outline-none focus:ring-2 focus:ring-ring focus:border-border-emphasis;
+    background: var(--bg-default);
+    border: 1px solid var(--border-default);
+    color: var(--content-emphasis);
+  }
+  .input-label {
+    @apply block text-sm font-medium mb-1;
+    color: var(--content-default);
+  }
+
+  select.input { @apply appearance-none cursor-pointer; }
+  textarea.input { @apply resize-y min-h-[80px]; }
+}
+
+/* Tables — LEGACY: only used by detail-page sub-tables and SoA.
+ * For list pages, use <DataTable> from @/components/ui/table.
+ * See: src/components/ui/table/GUIDE.md
+ * Do NOT extend these rules for new list pages. */
+/* R13-PR3 — legacy `.data-table` cells visually mirror the
+ * shared `<DataTable>` primitive so the three remaining raw-<table>
+ * sites (admin RBAC permission matrix, admin custom-role permission
+ * editor, reports SoA report) read at the same row height + hover
+ * tone as every other list page in the product. The CSS class is
+ * still legacy — see the comment above; new list pages MUST use
+ * `<DataTable>`. */
+/* Layered in #3153. The four rules move together on purpose — the whole
+ * family or none of it, because `.data-table td` (0,1,1) and
+ * `.data-table tr:hover td` (0,1,2) were ALSO beating cell utilities, and
+ * layers are compared before specificity.
+ *
+ * This is the layering with the widest visible footprint: ~17 cell-level JSX
+ * sites across admin/rbac, admin/roles (×2 tables), reports/soa and
+ * TraceabilityPanel (×3) finally get the `text-xs` / `px-2` / `py-8` /
+ * `bg-bg-default/90` they were passing.
+ *
+ * ONE of those changes would have been a LOSS, and it is FIXED at the call
+ * site rather than shipped: the sticky first column in admin/rbac and
+ * admin/roles carries `bg-bg-default/50`, which now beats
+ * `.data-table tr:hover td`, so those three cells would have stopped showing
+ * the row-hover tint. They now carry `group-hover/row:bg-bg-muted` with
+ * `group/row` on the `<tr>` — this repo's own idiom (see
+ * `ui/table/virtual-table-body.tsx` and `ui/table-title-cell.tsx`).
+ *
+ * `hover:bg-bg-muted` on the `<td>` would NOT have been equivalent: it fires
+ * only while the pointer is over that one cell, where `tr:hover td` tints on
+ * ROW hover. The named group reproduces the row scope.
+ *
+ * Net effect at those cells: they now get BOTH the `bg-bg-default/50` they
+ * were always asking for (and silently losing) at rest, AND the row-hover
+ * tint. Migrating these three raw tables to `<DataTable>`, which the comment
+ * above already asks for, remains the real fix. */
+@layer components {
+  .data-table { @apply w-full text-sm text-left; }
+  .data-table th {
+    @apply px-4 py-2.5 text-xs font-semibold uppercase tracking-wider leading-6;
+    color: var(--content-muted);
+    background: var(--bg-muted);
+  }
+  .data-table td {
+    @apply px-4 py-2.5 text-sm leading-6 border-b;
+    border-color: var(--border-subtle);
+  }
+  .data-table tr:hover td { background: var(--bg-muted); }
+}
+
+/* Animations */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* `.animate-fadeIn` goes in `utilities`, NOT `components` — and that is a
+ * deliberate split from every other recipe in this file (#3153).
+ *
+ * It is not a component recipe. It declares exactly one property,
+ * `animation`, under Tailwind's own `animate-*` utility namespace, and its
+ * three documented siblings in the canonical motion set
+ * (`animate-fade-in`, `animate-slide-up-fade`, `animate-scale-in`) are
+ * Tailwind-GENERATED utilities that live in `@layer utilities`. This one is
+ * hand-written only because it predates them.
+ *
+ * Consequences, both wanted:
+ *   - Because `animation` is the only property it sets, the only utilities it
+ *     can ever compete with are other animation-setting ones (`animate-*`,
+ *     `animate-none`). It cannot swallow a padding or a colour, which is why
+ *     none of its 121 `className` sites changes appearance.
+ *   - Inside `utilities` it is still emitted AFTER `@import "tailwindcss"`,
+ *     so on a tie it still wins by source order — `animate-fadeIn
+ *     animate-none` resolves to `fadeIn` both before and after this change
+ *     (verified in headless Chromium). Putting it in `components` instead
+ *     would have REVERSED that for 121 elements, which is a behaviour change
+ *     dressed up as a cascade fix. */
+@layer utilities {
+  .animate-fadeIn { animation: fadeIn 0.3s ease-out; }
+}
+/* Roadmap-6 PR-1 — `slideIn` retired (translateX-based detail-pane
+ * reveal). Master-detail panes now use `animate-fadeIn` for the
+ * subtle 8px upward enter. The remaining canonical motion set:
+ *   - animate-fadeIn        (page-level + content enter, 0.3s)
+ *   - animate-fade-in       (overlay backdrop, opacity-only, 0.15s)
+ *   - animate-slide-up-fade (popover/tooltip, 0.2s)
+ *   - animate-scale-in      (modal panel, 0.15s)
+ *   - animate-pulse         (skeletons)
+ *   - animate-spin          (loaders) */
+
+/* Sidebar nav — Elevation PR-3 retired the .nav-link CSS class.
+   The state language now lives inline in SidebarNav.tsx as Tailwind
+   tokens (NAV_ITEM_BASE / NAV_ITEM_DEFAULT / NAV_ITEM_ACTIVE) so
+   hover/active/focus are part of the state-language ratchet
+   (Polish PR-8) and motion-language ratchet (Polish PR-9). */
+
+/* Page header — the `.page-header` recipe was DELETED in #3162.
+ *
+ * #3153 LAYERED it instead: that PR was authorised to delete exactly one dead
+ * family (`.btn`, which had `tests/unit/legacy-ui-ratchet.test.ts` asserting 0
+ * as independent corroboration), and this one had no witness beyond a grep —
+ * the instrument that had already got it wrong once, listing `.page-header` as
+ * "live, 3 occurrences" when all three were `data-testid="page-header-*"`.
+ *
+ * #3162 supplied a second witness that does not use grep. Compiled through
+ * the real `@tailwindcss/postcss` chain the rule emitted exactly ONE selector
+ * — the bare `.page-header`, no compound or descendant form — so "an element
+ * matches it" is the same question as "an element carries the token", which a
+ * DOM probe can answer completely. The 34 jsdom suites that render a layout /
+ * app-shell / nav component then ran with every class-name assignment
+ * intercepted (`setAttribute('class')`, the `className` setter,
+ * `classList.add/toggle/replace`, `innerHTML`) and every tree scanned at
+ * teardown: 0 of 1,005,821 class tokens and 0 of 127,511 elements carried it,
+ * against 266 matches for the live recipes and a synthetic control element
+ * found in all 319 tests.
+ *
+ * The live primitive is `src/components/layout/PageHeader.tsx`, which
+ * composes utilities and never used this class.
+ * `tests/guards/deleted-css-recipes-stay-deleted.test.ts` keeps it deleted. */
+
+/* Focus-visible — accessible keyboard focus rings. Sidebar nav
+   focus migrated to inline focus-visible:ring-2 in SidebarNav.tsx
+   (Elevation PR-3). The `.btn:focus-visible` rule that used to sit here went
+   with the rest of the dead `.btn` family in #3153; `.icon-btn:focus-visible`
+   below is the live one. */
+
+/* Icon color tokens */
+:root {
+  --icon-muted:  var(--content-muted);
+  --icon-active: var(--content-emphasis);
+  --icon-brand:  var(--brand-muted);
+}
+
+/* Icon-only button utility — enforces touch target + accessible focus.
+ *
+ * Layered in #3153 as one family (base + `:hover` + `:focus-visible` +
+ * modifiers), so no half of the state language is overridable while the other
+ * is not. Measured: 4 `className` sites, 1 of which changes —
+ * `OrgSidebarNav.tsx:256` passes `mx-auto flex` and was resolving to this
+ * rule's `inline-flex`, which is why `mx-auto` was doing nothing and the
+ * collapsed-sidebar toggle sat left-aligned instead of centred.
+ * `.icon-btn-danger` has 0 call sites but stays, because it is a modifier of a
+ * live family rather than a dead family of its own. */
+@layer components {
+  .icon-btn {
+    @apply inline-flex items-center justify-center rounded-lg
+      min-w-[36px] min-h-[36px]
+      transition-colors duration-150
+      disabled:opacity-40 disabled:pointer-events-none;
+    color: var(--content-muted);
+  }
+  .icon-btn:hover {
+    color: var(--content-emphasis);
+    background: var(--bg-muted);
+  }
+  .icon-btn:focus-visible {
+    outline: 2px solid var(--brand-default);
+    outline-offset: 2px;
+  }
+  .icon-btn-danger {
+    color: var(--content-error);
+  }
+  .icon-btn-danger:hover {
+    color: var(--content-error);
+    background: var(--bg-error);
+  }
+  .icon-btn-sm {
+    @apply min-w-[28px] min-h-[28px];
+  }
+}
+
+/* Safe-area support for notched devices — the `.safe-area-bottom` recipe was
+ * DELETED in #3162, on the same two witnesses as `.page-header` above and
+ * with the same result. Its case was the easier of the two: the only
+ * occurrence of the name anywhere in the repo was its own definition.
+ *
+ * The repo's live spelling for an inset is an arbitrary utility, not a class —
+ * `pt-[env(safe-area-inset-top)]` and
+ * `pl-[max(1rem,env(safe-area-inset-left))]` in
+ * `src/components/layout/nav-bar.tsx` — so a bottom inset is
+ * `pb-[env(safe-area-inset-bottom)]` on the element that needs it. The only
+ * things pinned to the VIEWPORT's bottom edge today are the mobile drawer
+ * branch of `popover.tsx` and the mobile sheet branch of `modal.tsx` (plus
+ * Vaul's own `Sheet`), each of which manages its own padding — so nothing
+ * lost an inset here. */
+
+/* SoA Print styles — moved from inline <style> for CSP compliance.
+ *
+ * Split in two by #3153: the element- and attribute-keyed rules stay
+ * unlayered (they are not class recipes — nothing composes a `className` with
+ * `body` or `[data-list-page-shell]`), and the four class-keyed print helpers
+ * sit in the layered block below. */
+@media print {
+  body { background: white !important; color: black !important; }
+  /* List-page-shell escape: when printing a viewport-clamped list
+     page, undo the internal-scroll layout so the printer sees the
+     full table, not just the visible rows. The data attribute is
+     emitted by `<ListPageShell>`. */
+  [data-list-page-shell="true"],
+  [data-list-page-shell="true"] * {
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+  }
+  @page { margin: 15mm 12mm; size: A4 landscape; }
+}
+
+/* The class-keyed print helpers, layered (#3153).
+ *
+ * `.no-print` carries `display: none !important`, and for IMPORTANT
+ * declarations the cascade compares layers in REVERSE order: a layered
+ * `!important` beats an unlayered one, and an EARLIER layer beats a later one.
+ * So moving this rule into `components` makes its `!important` strictly
+ * stronger, not weaker. Measured before moving it: the only declaration that
+ * competes at its three call sites is a NORMAL `display: flex`
+ * (`SoAPrintView.tsx:39`), which loses to any `!important` in every layer
+ * configuration, and `src/` contains no `!`-suffixed display utility. The
+ * three page-break helpers carry no `!important` and no call site passes a
+ * `break-*` utility, so they are plain moves. */
+@layer components {
+  @media print {
+    .no-print { display: none !important; }
+    .print-page { page-break-after: always; }
+    .print-table { page-break-inside: auto; }
+    .print-table tr { page-break-inside: avoid; }
+  }
+  @media screen {
+    .soa-print-body { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+  }
+}
+
+/* ─── Roadmap-27 PR-B — Process canvas edge hover ──────────────────
+ * A quiet hover lift on connection strokes — scoped to the Processes
+ * canvas so the traceability GraphExplorer is untouched. `filter`
+ * (not stroke-width) is used because xyflow sets stroke width inline
+ * per edge variant; a stylesheet width would lose to the inline
+ * style. brightness() lifts every variant uniformly.
+ *
+ * Not layered, and out of the #3153 guard's scope by construction: the key
+ * compound is an ATTRIBUTE selector, not a class, so no `className` on the
+ * element composes against it — the classes further right
+ * (`.react-flow__edge`) are emitted by xyflow, not written at a call site. */
+[data-process-canvas="true"] .react-flow__edge {
+  cursor: pointer;
+}
+[data-process-canvas="true"] .react-flow__edge:hover .react-flow__edge-path {
+  filter: brightness(1.35);
+}
+
+/* ─── Processes canvas — zoom-control theme wire-up ──────────────────
+ * xyflow ships its `<Controls>` zoom buttons with hard-coded light
+ * surface tokens (`--xy-controls-button-background-color-default:
+ * #fefefe`, etc.) and only flips them when the wrapping `.react-flow`
+ * element carries the `.dark` class. We never set that class — our
+ * dark / light themes flip via `[data-theme]` on <html> and emit
+ * canvas-specific tokens at the `--canvas-*` layer.
+ *
+ * Without this rule the +/- buttons render with white surfaces +
+ * dark glyphs on the dark theme, so the surface clashes against the
+ * `bg-canvas-frame/90` parent override on the Controls wrapper.
+ *
+ * Mapping each xyflow control-button token to its canvas-frame
+ * counterpart fixes both directions of the cascade. */
+[data-process-canvas="true"] .react-flow__controls {
+  --xy-controls-button-background-color: var(--canvas-frame);
+  --xy-controls-button-background-color-hover: var(--canvas-node);
+  --xy-controls-button-color: var(--content-default);
+  --xy-controls-button-color-hover: var(--content-default);
+  --xy-controls-button-border-color: var(--canvas-border);
+}
+
+/* ─── Epic P6-PR-B — Touch / coarse-pointer ergonomics ──────────────
+ * xyflow's connection handles default to ~8px hit-targets — fine for
+ * mouse, unusable for fingers (Apple HIG: minimum 44px touch target).
+ * On a coarse-pointer device (touch / pen) we expand the invisible
+ * hit-target box without changing the visible affordance. */
+@media (pointer: coarse) {
+  [data-process-canvas="true"] .react-flow__handle {
+    position: relative;
+  }
+  [data-process-canvas="true"] .react-flow__handle::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
+    background: transparent;
+  }
+  [data-process-canvas="true"] .react-flow__controls-button {
+    width: 32px;
+    height: 32px;
+  }
+  [data-process-canvas="true"] [data-process-palette-item="true"] {
+    min-height: 44px;
+  }
+
+  /* The product tour's popover (#5904; its section is at the end of this
+   * file): footer buttons and the close button reach 44px, and the title
+   * clears the larger close button. One attribute more specific than the
+   * section's own rules, which come later in the file. */
+  #driver-popover-content[role="dialog"] .driver-popover-footer-btn {
+    min-height: 44px;
+  }
+  #driver-popover-content[role="dialog"] .driver-popover-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+  #driver-popover-content[role="dialog"] .driver-popover-title {
+    padding-inline-end: 40px;
+  }
+
+  /* ── App-wide touch targets (mobile PR-1, WCAG 2.5.5 / Apple HIG) ──
+   * Native inputs/selects using the `.input` utility get a 44px floor.
+   * The React <Input>/<Button> primitives handle this themselves via
+   * `pointer-coarse:min-h-11` in their cva.
+   *
+   * THIS ONE STAYS UNLAYERED, and it is the single exemption in
+   * `tests/guards/globals-css-recipes-are-layered.test.ts` (#3153).
+   * Three reasons, in order of weight:
+   *
+   *   1. It is a FLOOR, not a default. #3143's argument for layering is
+   *      "the recipe is the default, `className` overrides it" — an
+   *      argument about defaults. A WCAG 2.5.5 / Apple HIG minimum touch
+   *      target is the one declaration on `.input` that must NOT lose to a
+   *      drive-by utility; layered, a `min-h-8` would silently shrink a
+   *      finger target below 44px on every touch device.
+   *   2. It would be the only layered rule in this `@media (pointer:
+   *      coarse)` block. Its neighbours are the `[role="checkbox"]` /
+   *      `[role="radio"]` / `[role="switch"]` hit-target expansions — the
+   *      same accessibility decision, expressed with attribute selectors
+   *      and therefore outside the guard's class-keyed scope anyway.
+   *      Layering this one would scatter one decision across two layers.
+   *   3. Measured, so the choice is purely about which FUTURE change may
+   *      win: zero of the 96 `.input` call sites pass a `min-h-*` or
+   *      `max-h-*` utility today, so layering it would change nothing on
+   *      screen. (Two sites pass `h-24` / `h-20`; `height` and
+   *      `min-height` do not compete, and 96px / 80px both clear 44px.)
+   *
+   * The counter-argument, recorded because it is not weak: the repo's own
+   * canonical spelling of this floor — `pointer-coarse:min-h-11` in the
+   * `<Input>` cva — IS an overridable utility, so the CSS class is the odd
+   * one out. If that consistency ever wins, delete the exemption entry in
+   * the guard in the same diff. */
+  .input {
+    min-height: 44px;
+  }
+
+  /* ── 16px text in every field on a touch device (#5812) ──
+   * iOS Safari zooms the page when a field whose font is under 16px takes
+   * focus, and leaves it zoomed. Our fields are 14px (`text-sm` on `.input`,
+   * `<Input>`, `<Textarea>`), 12px in places (`<Input size="sm">`, the
+   * sign-in resend field), and a WYSIWYG editor is a `contenteditable`.
+   *
+   * ONE element-keyed rule rather than `text-base md:text-sm` in each cva,
+   * because it reaches every field — the primitives, the `.input` recipe,
+   * the ad-hoc inputs on the public pages, cmdk's search input, the date
+   * picker, a field added next year — with nothing to remember. Gated on
+   * `pointer: coarse` rather than a width breakpoint, because the zoom is a
+   * property of touch input, not of the viewport: a narrow desktop window
+   * keeps 14px, an iPad gets 16px. Desktop rendering does not change.
+   *
+   * Unlayered on purpose, for the reason the floor above is: it must beat a
+   * layered utility (`text-sm`, `text-xs`), which it does on layer order. It
+   * stays an ELEMENT selector (0,0,1) so a third-party editor that sizes its
+   * own field with a class (tldraw's `.tl-text-input`) still wins on
+   * specificity — its text size is its canvas's zoom, not a reading size. */
+  input,
+  select,
+  textarea,
+  [contenteditable]:not([contenteditable="false"]) {
+    font-size: 16px;
+  }
+
+  /* Small toggle controls (Radix Checkbox/Radio/Switch render
+   * role=checkbox|radio|switch) keep their compact VISUAL size but gain a
+   * 44px transparent hit-target via a centred ::before — finger-friendly
+   * without changing the design. */
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"] {
+    position: relative;
+  }
+  [role="checkbox"]::before,
+  [role="radio"]::before,
+  [role="switch"]::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+    background: transparent;
+  }
+}
+@media (max-width: 767px) {
+  [data-process-canvas="true"][data-mobile-layout="true"] [data-process-palette="true"] {
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: none;
+    border-bottom: 1px solid var(--canvas-border);
+  }
+}
+
+/* ─── Epic P4-PR-B — Connection-rejection shake animation ────────────
+ * The canvas state sets a `canvas-rejected` className on a node
+ * when a connection attempt is refused (self-loop, duplicate,
+ * annotation participation). The node receives a 600ms shake;
+ * `prefers-reduced-motion` gets a 200ms opacity dip. */
+@keyframes canvas-connection-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+@keyframes canvas-connection-shake-reduced {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+[data-process-canvas="true"] .react-flow__node.canvas-rejected {
+  animation: canvas-connection-shake 600ms ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-process-canvas="true"] .react-flow__node.canvas-rejected {
+    animation: canvas-connection-shake-reduced 200ms ease-in-out;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────
+ * Policy document — a print-ready, enterprise-grade document surface.
+ * Scoped to `.policy-content` (the rendered policy body) so it never
+ * touches other elements. Delivers a real document look: a centred
+ * "page" with paper padding, a centred title, clear section headers,
+ * readable body measure, a labelled "PAGE BREAK" divider on screen
+ * (real page break in print), and the auto Table of Contents box.
+ * Theme-aware (no `prose-invert`) so headers never wash out.
+ *
+ * Layered in #3153, screen block and print block together. The ~37
+ * descendant rules are layered too: they are 0,1,1+ and so were beating
+ * cell/child utilities on specificity, and layers are compared first. This
+ * one has a single `className` call site which passes nothing that clashes,
+ * and its descendants target markdown-rendered children that carry no
+ * utilities at all — so the whole move is inert today. It is here because
+ * the next person to pass `max-w-none` or a `bg-*` to a policy body should
+ * get it.
+ * ───────────────────────────────────────────────────────────────── */
+@layer components {
+  .policy-content {
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3rem) clamp(1.25rem, 5vw, 3.5rem);
+    background: var(--bg-canvas, var(--bg-default));
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    color: var(--content-default);
+    font-size: 0.95rem;
+    line-height: 1.75;
+  }
+  .policy-content > :first-child { margin-top: 0; }
+  .policy-content h1 {
+    margin: 0.25rem 0 1.5rem;
+    text-align: center;
+    font-size: clamp(1.6rem, 3.5vw, 2.1rem);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--content-emphasis, var(--content-default));
+  }
+  .policy-content h2 {
+    margin: 2.25rem 0 0.85rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--content-emphasis, var(--content-default));
+  }
+  .policy-content h3 {
+    margin: 1.6rem 0 0.5rem;
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: var(--content-emphasis, var(--content-default));
+  }
+  .policy-content p { margin: 0 0 1rem; }
+  .policy-content ul,
+  .policy-content ol { margin: 0 0 1rem; padding-left: 1.6rem; }
+  .policy-content ul { list-style: disc; }
+  .policy-content ol { list-style: decimal; }
+  .policy-content li { margin: 0.35rem 0; }
+  .policy-content li::marker { color: var(--content-muted); }
+  .policy-content blockquote {
+    margin: 1rem 0;
+    padding: 0.5rem 1rem;
+    border-left: 3px solid var(--border-default);
+    color: var(--content-muted);
+    font-style: italic;
+  }
+  .policy-content a {
+    color: var(--content-link, var(--brand-default));
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .policy-content strong { font-weight: 700; }
+  .policy-content em { font-style: italic; }
+  .policy-content table {
+    width: 100%;
+    margin: 1rem 0;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  .policy-content th,
+  .policy-content td {
+    border: 1px solid var(--border-subtle);
+    padding: 0.4rem 0.6rem;
+    text-align: left;
+  }
+  .policy-content th { background: var(--bg-subtle); font-weight: 600; }
+  .policy-content hr {
+    position: relative;
+    height: 0;
+    border: 0;
+    border-top: 1px dashed var(--border-default);
+    margin: 2rem 0;
+  }
+  .policy-content hr::after {
+    content: "PAGE BREAK";
+    position: absolute;
+    top: -0.65em;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.1rem 0.5rem;
+    background: var(--bg-default);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--content-subtle);
+    white-space: nowrap;
+  }
+  .policy-content .policy-toc {
+    margin: 1.5rem 0;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-subtle);
+  }
+  .policy-content .policy-toc-title {
+    margin: 0 0 0.5rem;
+    font-weight: 600;
+    color: var(--content-emphasis, var(--content-default));
+  }
+  .policy-content .policy-toc ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .policy-content .policy-toc li {
+    margin: 0.25rem 0;
+  }
+  .policy-content .policy-toc li.policy-toc-l2 { padding-left: 1rem; }
+  .policy-content .policy-toc li.policy-toc-l3 { padding-left: 2rem; }
+  .policy-content .policy-toc a {
+    color: var(--content-default);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .policy-content .policy-toc a:hover {
+    color: var(--brand-default);
+  }
+  /* On a touch screen each Contents entry is a 44px row (#5924): a line of
+     text 19px tall, 4px from the next, was a target a thumb could not hit
+     without taking its neighbour. The link fills the row's height; a long
+     heading still wraps inside it. */
+  @media (pointer: coarse) {
+    .policy-content .policy-toc li {
+      margin: 0;
+    }
+    .policy-content .policy-toc a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.75rem;
+    }
+  }
+
+  @media print {
+    /* The on-screen "page" chrome dissolves into the real printed page. */
+    .policy-content {
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: #000;
+      font-size: 11pt;
+      line-height: 1.6;
+    }
+    .policy-content h1,
+    .policy-content h2,
+    .policy-content h3 { color: #000; }
+    .policy-content h2 { border-bottom-color: #ccc; }
+    .policy-content .policy-toc {
+      border-color: #ccc;
+      background: transparent;
+    }
+    .policy-content .policy-toc a { color: #000; }
+    .policy-content hr {
+      border: 0;
+      margin: 0;
+      break-after: page;
+      page-break-after: always;
+    }
+    .policy-content hr::after { display: none; }
+  }
+}
+
+/* Code and identifiers wrap instead of running off the screen (#5875).
+ *
+ * A URL, a redirect URI, an environment variable name or a digest has no
+ * space to break at, so on a phone it ran past the right edge, where the
+ * shell's `overflow-x-clip` cut it off. `anywhere` (not `break-word`) is the
+ * value that works in a flex row too: it lowers the element's min-content
+ * width, so a `<dd className="font-mono">` beside its `<dt>` shrinks and
+ * wraps instead of holding the row open.
+ *
+ * In `@layer base`, so a utility still overrides it (`whitespace-nowrap`,
+ * `truncate` and `wrap-normal` win). Text that fits never breaks, so a wide
+ * screen is unchanged; table cells are `whitespace-nowrap` or `truncate`
+ * already. `pre` keeps its own `white-space: pre` and is not touched. */
+@layer base {
+  code,
+  samp,
+  .font-mono {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* The product tour's popover (driver.js, #5904).
+ *
+ * driver.js paints its own popover: white, 250-300px wide, and footer
+ * buttons 23.6px tall (12px text, 1.3 line height, 3px padding, a 1px
+ * border), under the 24px floor, with a close button 32 by 28. On a phone it
+ * also kept that 250px minimum and a footer that never wrapped, so the
+ * Bulgarian "Назад" / "Напред" and "1 от 7" had nowhere to go at 360px.
+ *
+ * Keyed on the popover's ID (`#driver-popover-content`, which driver.js sets
+ * on the one popover it renders) rather than on its class, because the rules
+ * must stay UNLAYERED: driver.js's stylesheet is unlayered and loads after
+ * this one, and a layered rule loses to an unlayered one whatever its
+ * specificity. Nothing here composes with a `className` — the popover is
+ * driver.js's DOM — which is what the layering guard
+ * (`tests/guards/globals-css-recipes-are-layered.test.ts`) protects.
+ *
+ * Colours are the theme's tokens, so the popover follows light and dark. */
+#driver-popover-content {
+  max-width: min(320px, calc(100vw - 32px));
+  min-width: min(250px, calc(100vw - 32px));
+  background-color: var(--bg-elevated);
+  color: var(--content-default);
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+}
+#driver-popover-content .driver-popover-arrow {
+  border-color: var(--bg-elevated);
+}
+#driver-popover-content .driver-popover-title {
+  font-size: 16px;
+  padding-inline-end: 28px;
+  overflow-wrap: break-word;
+}
+#driver-popover-content .driver-popover-progress-text {
+  color: var(--content-muted);
+  font-size: 12px;
+}
+#driver-popover-content .driver-popover-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#driver-popover-content .driver-popover-footer-btn {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  color: var(--content-default);
+  background-color: var(--bg-default);
+  border: 1px solid var(--border-default);
+  text-shadow: none;
+}
+#driver-popover-content .driver-popover-footer-btn:hover,
+#driver-popover-content .driver-popover-footer-btn:focus-visible {
+  background-color: var(--bg-muted);
+}
+#driver-popover-content .driver-popover-navigation-btns {
+  gap: 8px;
+}
+#driver-popover-content .driver-popover-navigation-btns button + button {
+  margin-inline-start: 0;
+}
+#driver-popover-content .driver-popover-close-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--content-muted);
+}
+/* On a coarse pointer its buttons and close button are 44px: those rules sit
+ * in the app-wide coarse-pointer touch-target block above, so
+ * the floors live in one place. */

@@ -1,0 +1,862 @@
+body {
+  --ink: var(--content-emphasis);
+  --dim: var(--content-muted);
+  --line: var(--border-default);
+  --panel: var(--bg-default);
+  --accent: var(--content-brand);
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:disabled,
+select:disabled {
+  cursor: default;
+}
+.groovy-loading {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--dim);
+  font-size: 14px;
+}
+.groovy-rail {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 10px 12px;
+}
+.groovy-logo {
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+  height: 64px;
+  gap: 6px;
+  padding: 0 8px;
+  flex-shrink: 0;
+}
+.groovy-logo > span {
+  font-size: 20px;
+  font-weight: 760;
+  color: var(--ink);
+  letter-spacing: -0.055em;
+}
+.groovy-logo > span span {
+  color: var(--accent);
+}
+.rail-label {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-weight: 660;
+  color: var(--content-subtle);
+  margin: 18px 10px 2px;
+}
+.groovy-nav {
+  display: grid;
+  gap: 5px;
+}
+.groovy-nav button,
+.rail-toggle,
+.demo-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 530;
+  line-height: 1.35;
+  color: var(--dim);
+}
+.groovy-nav button:hover,
+.rail-toggle:hover,
+.groovy-icon:hover,
+.crm-switch:hover,
+.groovy-find button:hover,
+.view-modes button:hover {
+  background: var(--bg-muted);
+  color: var(--ink);
+}
+.groovy-nav button[aria-current] {
+  background: var(--brand-subtle);
+  color: var(--accent);
+  font-weight: 640;
+}
+.groovy-nav small {
+  margin-left: auto;
+  font-size: 11px;
+}
+.rail-tail {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.rail-toggle {
+  width: 100%;
+  font-size: 12px;
+}
+.demo-note {
+  font-size: 12px;
+}
+.demo-note span {
+  width: 7px;
+  height: 7px;
+  background: var(--content-success);
+  border-radius: 100%;
+  margin-inline: 4px;
+  box-shadow: 0 0 0 4px var(--bg-success);
+}
+aside[data-collapsed="true"]
+  :is(.groovy-logo, .groovy-nav button, .rail-toggle) {
+  padding-inline: 0;
+  justify-content: center;
+}
+aside[data-collapsed="true"] .demo-note {
+  display: none;
+}
+.groovy-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  min-height: 64px;
+  flex-shrink: 0;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.groovy-icon,
+.inline-link,
+.find-button,
+.crm-switch,
+.person-link,
+.crm-actions,
+.groovy-find label,
+.crm-filters,
+.crm-filters label {
+  align-items: center;
+  gap: 8px;
+  display: flex;
+}
+.groovy-icon {
+  justify-content: center;
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
+  color: var(--dim);
+}
+.groovy-toolbar button:first-child {
+  display: none;
+}
+.crm-switch {
+  position: relative;
+  padding: 6px;
+  border-radius: 8px;
+}
+.crm-switch select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+}
+.crm-switch:focus-within {
+  outline: 2px solid var(--accent);
+}
+.crm-switch strong {
+  font-weight: 630;
+}
+.tenant-glyph,
+.person-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border-radius: 8px;
+  background: var(--bg-inverted);
+  color: var(--content-inverted);
+  font-size: 11px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+}
+.top-divider {
+  color: var(--content-subtle);
+  opacity: 0.6;
+}
+.page-name {
+  color: var(--dim);
+}
+.find-button {
+  margin-left: auto;
+  justify-content: flex-start;
+  padding: 6px 9px;
+  border-radius: 9px;
+  color: var(--dim);
+  font-size: 12px;
+  width: 190px;
+  background: var(--bg-page);
+  border: 1px solid var(--line);
+}
+.find-button kbd {
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin-left: auto;
+}
+.groovy-page {
+  width: 100%;
+  max-width: 1450px;
+  margin: 0 auto;
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 3px clamp(0px, 1vw, 22px) 28px;
+  color: var(--ink);
+}
+.groovy-head,
+.section-title,
+.line-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.groovy-head {
+  margin-bottom: 5px;
+}
+.groovy-head h1 {
+  font-weight: 675;
+  font-size: clamp(24px, 2.4vw, 32px);
+  line-height: 1.24;
+  letter-spacing: -0.045em;
+}
+.groovy-head p {
+  margin: 5px 0 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+.crm-primary,
+.crm-actions button {
+  height: 37px;
+  padding-inline: 16px;
+  font-size: 13px;
+}
+.crm-panel {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px #17191c05;
+}
+.metric-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding-block: 21px;
+}
+.metric-row > div {
+  padding-inline: clamp(12px, 2vw, 30px);
+  display: grid;
+  gap: 10px;
+}
+.metric-row > div + div {
+  border-left: 1px solid var(--line);
+}
+.metric-row span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 510;
+}
+.metric-row svg {
+  color: var(--accent);
+}
+.metric-row b,
+.source-donut b {
+  font-size: clamp(22px, 2.2vw, 30px);
+  line-height: 1.15;
+  font-weight: 640;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.overview-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(345px, 1fr);
+  gap: 18px;
+}
+.data-chart {
+  padding: 18px 22px 21px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.section-title h2,
+.crm-form h3 {
+  font-size: 16px;
+  font-weight: 640;
+  letter-spacing: -0.025em;
+}
+.view-modes {
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-muted);
+  display: flex;
+}
+.view-modes button {
+  min-width: 54px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 560;
+  border-radius: 7px;
+}
+.view-modes button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--bg-elevated);
+  border-color: var(--line);
+  box-shadow: 0 1px 2px #1111;
+}
+.stage-chart {
+  display: grid;
+  flex: 1;
+}
+.tone-new {
+  --tone: var(--chart-series-2-start);
+}
+.tone-qualified {
+  --tone: var(--chart-series-3-start);
+}
+.tone-proposal {
+  --tone: var(--chart-series-6-start);
+}
+.tone-negotiation {
+  --tone: var(--chart-series-1-start);
+}
+.tone-won {
+  --tone: var(--chart-series-5-start);
+}
+.chart-line {
+  display: grid;
+  grid-template-columns: 88px 1fr minmax(66px, max-content);
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 510;
+  text-align: left;
+  min-height: 35px;
+}
+.chart-line:hover {
+  color: var(--accent);
+}
+.chart-line b,
+.source-chart b,
+.deal-amount {
+  font-weight: 610;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bar-track {
+  background: var(--bg-muted);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar-track i {
+  height: 14px;
+  display: block;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--tone),
+    color-mix(in srgb, var(--tone) 76%, var(--panel))
+  );
+}
+.source-chart {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.4vw, 46px);
+  padding: 4px;
+}
+.source-donut {
+  position: relative;
+  width: 43%;
+  max-width: 174px;
+  flex: none;
+}
+.source-donut span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  color: var(--dim);
+  font-size: 12px;
+}
+.source-donut b {
+  color: var(--ink);
+}
+.source-chart ul {
+  display: grid;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.source-chart li {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 12px;
+}
+.source-chart li span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.source-chart li b {
+  margin-left: auto;
+}
+.source-chart i,
+.stage-pill i,
+.lane-title i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: none;
+}
+.list-panel {
+  overflow: hidden;
+}
+.list-panel .section-title {
+  padding: 17px 22px;
+}
+.inline-link {
+  font-size: 12px;
+  font-weight: 610;
+  color: var(--accent);
+}
+.inline-link:hover {
+  text-decoration: underline;
+}
+.groovy-table :is(td, th) {
+  font-size: 12px;
+}
+.groovy-table td {
+  height: 59px;
+}
+.person-link {
+  gap: 10px;
+  text-align: left;
+  min-width: 0;
+  max-width: 100%;
+}
+.person-link b,
+.person-link small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 190px;
+}
+.person-link b {
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--ink);
+}
+.person-link:hover b {
+  color: var(--accent);
+}
+.person-link small {
+  font-size: 11px;
+  color: var(--dim);
+}
+.person-mark {
+  background: color-mix(in srgb, currentColor 10%, var(--panel));
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+.stage-pill {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  padding: 4px 9px;
+  border-radius: 20px;
+  color: color-mix(in srgb, var(--tone) 78%, var(--ink));
+  font-size: 11px;
+  font-weight: 610;
+  line-height: 1.4;
+}
+.stage-pill i {
+  height: 6px;
+  width: 6px;
+}
+.list-empty {
+  padding: 40px 8px;
+  text-align: center;
+}
+.crm-filters {
+  padding: 16px;
+  flex-wrap: wrap;
+}
+.crm-filters label,
+.crm-filters select,
+.crm-form select,
+.crm-form textarea,
+.board-filter select,
+.board-lane select {
+  border: 1px solid var(--border-emphasis);
+  border-radius: 9px;
+  padding: 9px 12px;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-size: 13px;
+  min-height: 38px;
+  min-width: 0;
+}
+.crm-filters label {
+  flex: 1;
+  min-width: 160px;
+}
+.crm-filters input {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+}
+.crm-filters label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.crm-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.crm-form h3 {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.crm-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 570;
+  font-size: 13px;
+  min-width: 0;
+}
+.crm-form input,
+.crm-form select,
+.crm-form textarea {
+  min-height: 38px;
+  width: 100%;
+  font-weight: 430;
+}
+.crm-form p {
+  font-size: 12px;
+  color: var(--dim);
+}
+.crm-form .wide {
+  grid-column: 1/-1;
+}
+.crm-board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(185px, 1fr));
+  gap: 12px;
+  overflow-x: auto;
+  align-items: stretch;
+}
+.board-lane {
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid transparent;
+}
+.board-lane[data-active="true"] {
+  border-color: var(--accent);
+}
+.lane-title {
+  padding: 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.lane-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-weight: 630;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.lane-title small {
+  margin-left: auto;
+  color: var(--dim);
+}
+.board-lane article {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 13px;
+  background: var(--panel);
+}
+.board-lane article:hover {
+  border-color: var(--border-strong);
+}
+.board-lane article button {
+  position: relative;
+  cursor: grab;
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+  font-size: 12px;
+}
+.board-lane article button > svg {
+  position: absolute;
+  right: -5px;
+  top: 2px;
+  color: var(--content-subtle);
+}
+.board-lane article b {
+  padding-right: 13px;
+  line-height: 1.4;
+  font-weight: 620;
+  font-size: 14px;
+  color: var(--ink);
+}
+.board-lane strong {
+  margin: 4px 0;
+  font-size: 16px;
+  font-weight: 620;
+  color: var(--ink);
+}
+.board-lane article small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.board-lane select {
+  min-height: 30px;
+  font-size: 12px;
+  padding: 5px 7px;
+  width: 100%;
+  margin-top: 12px;
+}
+.board-filter {
+  display: none;
+}
+.groovy-find {
+  margin: auto;
+  margin-top: 12vh;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--ink);
+  width: min(510px, 94vw);
+  max-height: 78dvh;
+  box-shadow: 0 30px 100px #0003;
+}
+.groovy-find::backdrop {
+  background: var(--bg-overlay);
+}
+.groovy-find > div {
+  padding: 14px;
+}
+.groovy-find label {
+  padding: 6px 8px 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+.groovy-find input {
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+.groovy-find button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 7px;
+  text-align: left;
+}
+.groovy-find button > :last-child {
+  margin-left: auto;
+  color: var(--dim);
+}
+.groovy-find label button {
+  width: auto;
+  padding: 5px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+@media (min-width: 768px) {
+  aside[data-collapsed="false"] {
+    width: 205px;
+  }
+}
+@media (max-width: 1050px) {
+  .overview-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .source-chart {
+    justify-content: center;
+  }
+  .source-chart ul {
+    max-width: 370px;
+  }
+  .metric-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 18px 0;
+  }
+  .metric-row > div:nth-child(3) {
+    border: 0;
+  }
+}
+@media (max-width: 767px) {
+  .groovy-toolbar {
+    min-height: 56px;
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .groovy-toolbar button:first-child {
+    display: flex;
+  }
+  .top-divider,
+  .page-name,
+  .find-button span,
+  .find-button kbd {
+    display: none;
+  }
+  .find-button {
+    width: 42px;
+    border: 0;
+    background: transparent;
+    justify-content: center;
+  }
+  .groovy-page {
+    padding-inline: 0;
+    gap: 14px;
+  }
+  .groovy-head p {
+    max-width: 25ch;
+    font-size: 12px;
+  }
+  .groovy-head h1 {
+    font-size: 22px;
+  }
+  .groovy-head button {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .metric-row {
+    padding-block: 16px;
+  }
+  .metric-row > div {
+    gap: 6px;
+    padding-inline: 15px;
+  }
+  .metric-row span {
+    font-size: 12px;
+  }
+  .data-chart {
+    padding: 14px;
+    gap: 8px;
+  }
+  .section-title h2 {
+    font-size: 14px;
+  }
+  .chart-line {
+    grid-template-columns: 77px 1fr minmax(60px, max-content);
+    font-size: 11px;
+    gap: 5px;
+  }
+  .view-modes button {
+    min-width: 45px;
+    padding: 4px 7px;
+  }
+  .overview-charts {
+    gap: 14px;
+  }
+  .source-chart {
+    gap: 14px;
+    padding-inline: 0;
+  }
+  .source-chart ul {
+    gap: 7px;
+  }
+  .source-chart li {
+    font-size: 11px;
+  }
+  .list-panel .section-title {
+    padding: 14px;
+  }
+  .inline-link {
+    font-size: 11px;
+  }
+  .groovy-table {
+    padding: 0 10px 10px;
+  }
+  .crm-filters label {
+    flex: 0 0 100%;
+  }
+  .crm-filters select {
+    flex: 1;
+    font-size: 12px;
+  }
+  .board-filter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+  }
+  .board-filter select {
+    flex: 1;
+  }
+  .crm-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .board-lane[data-selected="false"] {
+    display: none;
+  }
+  .crm-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (pointer: coarse) {
+  .crm-primary,
+  .crm-actions button,
+  .groovy-icon,
+  .find-button,
+  .groovy-nav button,
+  .board-lane select,
+  .crm-form input,
+  .crm-form select {
+    min-height: 44px;
+  }
+  .crm-form :is(input, textarea, select),
+  .groovy-find input,
+  .crm-filters input {
+    font-size: 16px;
+  }
+}

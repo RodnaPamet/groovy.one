@@ -1,0 +1,11 @@
+{
+  "all": true,
+  "include": ["src/server/**/*.ts", "src/app/api/**/*.ts"],
+  "exclude": ["src/server/types.ts"],
+  "reporter": ["text", "json-summary"],
+  "check-coverage": true,
+  "lines": 99.39,
+  "statements": 99.39,
+  "branches": 93.24,
+  "functions": 100
+}

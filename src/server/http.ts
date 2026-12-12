@@ -1,0 +1,74 @@
+import { workspaces } from "./fixtures";
+import { type CrmStore, demoStore } from "./store";
+import { CrmError, requireWorkspace } from "./validation";
+
+const maxBytes = 32 * 1024;
+
+function checkAccess(request: Request) {
+  const url = new URL(request.url);
+  const host = request.headers.get("host") || url.host;
+  const expected = process.env.GROOVY_DEMO_ORIGIN;
+  const protocol = expected ? new URL(expected).protocol : url.protocol;
+  const origin = protocol + "//" + host;
+  const allowed = expected ? origin === expected :
+    /^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$/.test(host);
+  const supplied = request.headers.get("origin");
+  if (!allowed || (request.method !== "GET" && !supplied) || (supplied && supplied !== origin)) {
+    throw new CrmError(403, "ACCESS_DENIED", "Use the local demo origin.");
+  }
+  const ids = url.searchParams.getAll("workspace");
+  if (ids.length > 1 || (!ids.length && request.method !== "GET")) {
+    throw new CrmError(400, "INVALID_WORKSPACE", "Select one workspace.");
+  }
+  const workspace = ids[0] ?? workspaces[0].id;
+  requireWorkspace(workspace);
+  return workspace;
+}
+
+async function readJson(request: Request): Promise<unknown> {
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    throw new CrmError(415, "INVALID_MEDIA_TYPE", "Use application/json.");
+  }
+  const reader = request.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (reader) {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new CrmError(413, "BODY_TOO_LARGE", "The request exceeds 32 KiB.");
+      }
+      chunks.push(value);
+    }
+  }
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+  } catch {
+    throw new CrmError(400, "INVALID_JSON", "Enter a valid JSON object.");
+  }
+}
+
+function json(data: unknown, status: number) {
+  return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+export async function handleCrm(request: Request, getStore: () => Promise<CrmStore> = demoStore) {
+  try {
+    const method = request.method;
+    if (method !== "GET" && method !== "POST" && method !== "PATCH") {
+      throw new CrmError(405, "METHOD_NOT_ALLOWED", "Unsupported method.");
+    }
+    const workspace = checkAccess(request);
+    const body = method === "GET" ? undefined : await readJson(request);
+    const store = await getStore();
+    const snapshot = await store.execute(workspace, method, body);
+    return json(snapshot, method === "POST" ? 201 : 200);
+  } catch (error) {
+    if (error instanceof CrmError) return json({ error: error.message, code: error.code }, error.status);
+    // Never return database internals, encrypted payloads or submitted data.
+    return json({ error: "Could not access the local CRM database.", code: "DATA_UNAVAILABLE" }, 500);
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "agency-crm-contract-lab",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "c8 node --test"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "c8": "12.0.0"
+  },
+  "overrides": {
+    "test-exclude": {
+      "glob": "15.0.3",
+      "minimatch": "11.0.12"
+    }
+  }
+}
