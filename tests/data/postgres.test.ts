@@ -5,7 +5,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { postgres, checkLogin } from "../../src/server/postgres";
-import { bootstrap, inWorkspace, openStore } from "../../src/server/store";
+import {
+  bootstrap,
+  demoStore,
+  inWorkspace,
+  openStore,
+} from "../../src/server/store";
 import { registerOwner } from "./owner";
 import { verifyKey } from "../../src/server/key-binding";
 import { newToken } from "../../src/server/credentials";
@@ -58,6 +63,7 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
     await worker.close();
   });
   assert.equal(app.closed, false);
+  assert.equal((await app.query("RESET ROLE")).affectedRows, 0);
   await checkLogin(worker, "groovy_worker");
   await assert.rejects(openStore(dir, appUrl, ""), /Both/);
   await assert.rejects(openStore(dir, url, identityUrl), /Unsafe/);
@@ -70,6 +76,28 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
   const store = await openStore(dir, appUrl, identityUrl);
   t.after(() => store.close());
   const token = await registerOwner(store, dir);
+  // Exercise the same pool selection as the Next.js routes, including a
+  // second instance using its default data directory and an external key.
+  const cwd = process.cwd();
+  try {
+    process.chdir(await mkdtemp(join(dir, "runtime-")));
+    delete process.env.GROOVY_DATA_DIR;
+    process.env.GROOVY_MASTER_KEY_FILE = join(dir, "master.key");
+    process.env.GROOVY_APP_URL = appUrl;
+    process.env.GROOVY_IDENTITY_URL = identityUrl;
+    const runtime = await demoStore();
+    assert.equal(await demoStore(), runtime);
+    t.after(() => runtime.close());
+    assert.equal(
+      (await runtime.execute(token, "studio", "GET")).contacts.length,
+      20,
+    );
+  } finally {
+    process.chdir(cwd);
+    delete process.env.GROOVY_MASTER_KEY_FILE;
+    delete process.env.GROOVY_APP_URL;
+    delete process.env.GROOVY_IDENTITY_URL;
+  }
   const second = await store.provision(token, {
     action: "agency",
     agencyName: "North",
