@@ -4,26 +4,42 @@ import { z } from "zod";
 import type { WorkspaceCrypto } from "./protection";
 import { CrmError } from "./validation";
 
-// Only synthetic bindings. No URL, outbound capability or vendor token is accepted.
-const demoRef = z.string().regex(/^demo-[a-zA-Z0-9_-]{5,64}$/);
-const credentials = z.strictObject({
-  keyId: demoRef,
-  secret: z.string().regex(/^demo-[a-zA-Z0-9_-]{16,128}$/),
-});
-const registry = {
-  higgsfield: { name: "Higgsfield", config: z.strictObject({ account: demoRef }) },
-  scenario: { name: "Scenario", config: z.strictObject({ project: demoRef }) },
-} as const;
-const provider = z.enum(["higgsfield", "scenario"]);
+import {
+  boundedProbe,
+  canRun,
+  credentials,
+  provider,
+  resolveProvider,
+  type Provider,
+  type Capability,
+  type Failure,
+  type LocalTransport,
+} from "./providers";
+
 const revision = z.number().int().nonnegative();
 const commands = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("connect"), provider, revision, config: z.unknown(), credentials }),
-  z.strictObject({ action: z.literal("rotate"), provider, revision, credentials }),
-  z.strictObject({ action: z.enum(["probe", "pause", "resume", "disconnect"]), provider, revision }),
+  z.strictObject({
+    action: z.enum(["connect", "reauthorize"]),
+    provider,
+    revision,
+    config: z.unknown(),
+    credentials: credentials.optional(),
+  }),
+  z.strictObject({
+    action: z.literal("rotate"),
+    provider,
+    revision,
+    credentials: credentials.optional(),
+  }),
+  z.strictObject({
+    action: z.enum(["probe", "pause", "resume", "disconnect"]),
+    provider,
+    revision,
+  }),
 ]);
 
 type Command = z.infer<typeof commands>;
-type Provider = Command["provider"];
+
 type Health = "unchecked" | "verified" | "failed";
 type Snapshot = {
   provider: Provider;
@@ -46,6 +62,9 @@ type Receipt = {
   revision: number;
   actorId: string;
   occurredAt: string;
+  checkId: string | null;
+  failure: Failure | null;
+  elapsedMs: number | null;
 };
 
 export type Integration = {
@@ -59,16 +78,20 @@ export type Integration = {
   testedAt: string | null;
   history: Receipt[];
   mode: "simulation";
-  capabilities: readonly ["local_probe"];
+  capabilities: readonly Capability[];
 };
 
-async function snapshot(tx: Transaction, workspaceId: string): Promise<Integration[]> {
+async function snapshot(
+  tx: Transaction,
+  workspaceId: string,
+): Promise<Integration[]> {
   // List queries never retrieve ciphertext. Limit each provider's visible history independently.
   const { rows } = await tx.query<Snapshot & { history: Receipt[] }>(
     `
     SELECT provider, revision, state, health, tested_at, owner_id, target_hint,
       (SELECT json_agg(recent ORDER BY recent.revision DESC) FROM (
-        SELECT action, health, revision, actor_id AS "actorId", occurred_at AS "occurredAt"
+        SELECT action, health, revision, actor_id AS "actorId", occurred_at AS "occurredAt",
+          probe_id AS "checkId",failure_code AS failure,elapsed_ms AS "elapsedMs"
         FROM crm.integration_event e
         WHERE e.workspace_id = i.workspace_id AND e.provider = i.provider
         ORDER BY revision DESC LIMIT 10
@@ -80,9 +103,9 @@ async function snapshot(tx: Transaction, workspaceId: string): Promise<Integrati
     const row = rows.find((item) => item.provider === id);
     return {
       provider: id,
-      name: registry[id].name,
+      name: resolveProvider(id).name,
       mode: "simulation",
-      capabilities: ["local_probe"],
+      capabilities: resolveProvider(id).capabilities,
       revision: row?.revision ?? 0,
       state: row?.state ?? "disconnected",
       health: row?.health ?? "unchecked",
@@ -94,21 +117,39 @@ async function snapshot(tx: Transaction, workspaceId: string): Promise<Integrati
   });
 }
 
-// A local integrity check only. Never log parse or decryption errors.
-function probe(row: Locked, crypto: WorkspaceCrypto): Health {
+function demoCredentials() {
+  return { keyId: "demo-" + randomUUID(), secret: "demo-" + randomUUID() };
+}
+
+function readSettings(row: Locked, crypto: WorkspaceCrypto) {
   try {
     const open = (field: string, value: Uint8Array) =>
-      JSON.parse(crypto.open(row.binding_id, `integration.${row.provider}.${field}`, value));
-    registry[row.provider].config.parse(open("config", row.config_enc));
-    credentials.parse(open("credentials." + row.credential_revision, row.credentials_enc));
-    return "verified";
+      JSON.parse(
+        crypto.open(
+          row.binding_id,
+          `integration.${row.provider}.${field}`,
+          value,
+        ),
+      );
+    const config = resolveProvider(row.provider).config.parse(
+      open("config", row.config_enc),
+    );
+    credentials.parse(
+      open("credentials." + row.credential_revision, row.credentials_enc),
+    );
+    const target = "account" in config ? config.account : config.project;
+    return { provider: row.provider, offline: target === "demo-offline-5030" };
   } catch {
-    return "failed";
+    return null;
   }
 }
 
 function invalid(): never {
-  throw new CrmError(400, "INVALID_INTEGRATION", "Use a supported provider, action and demo settings.");
+  throw new CrmError(
+    400,
+    "INVALID_INTEGRATION",
+    "Use a supported provider, action and demo settings.",
+  );
 }
 
 async function change(
@@ -132,16 +173,25 @@ async function change(
     keys,
   );
   if (row.revision !== cmd.revision) {
-    throw new CrmError(409, "VERSION_CONFLICT", "Connection changed. Refresh and try again.");
+    throw new CrmError(
+      409,
+      "VERSION_CONFLICT",
+      "Connection changed. Refresh and try again.",
+    );
   }
   const next = row.revision + 1;
   const seal = (binding: string, field: string, value: unknown) =>
-    crypto.seal(binding, `integration.${cmd.provider}.${field}`, JSON.stringify(value));
+    crypto.seal(
+      binding,
+      `integration.${cmd.provider}.${field}`,
+      JSON.stringify(value),
+    );
   const disconnected = row.state === "disconnected";
   if (
     (cmd.action === "connect") !== disconnected ||
     (cmd.action === "resume" && row.state !== "paused") ||
-    ((cmd.action === "probe" || cmd.action === "pause") && row.state !== "ready")
+    ((cmd.action === "probe" || cmd.action === "pause") &&
+      row.state !== "ready")
   ) {
     throw new CrmError(
       409,
@@ -152,13 +202,17 @@ async function change(
 
   let health = row.health;
   switch (cmd.action) {
-    case "connect": {
-      const parsed = registry[cmd.provider].config.safeParse(cmd.config);
+    case "connect":
+    case "reauthorize": {
+      health = "unchecked";
+      const parsed = resolveProvider(cmd.provider).config.safeParse(cmd.config);
       if (!parsed.success) invalid();
-      const ref = "account" in parsed.data ? parsed.data.account : parsed.data.project;
+      const ref =
+        "account" in parsed.data ? parsed.data.account : parsed.data.project;
       const binding = randomUUID();
       await tx.query(
-        `UPDATE crm.integration SET revision=$3, state='ready', owner_id=$4,
+        `UPDATE crm.integration SET revision=$3, state=CASE WHEN state='paused' THEN 'paused' ELSE 'ready' END, owner_id=$4,
+        health='unchecked', tested_at=NULL,
         binding_id=$5, target_hint=$6, config_enc=$7, credentials_enc=$8, credential_revision=$3
         WHERE workspace_id=$1 AND provider=$2`,
         [
@@ -168,7 +222,11 @@ async function change(
           binding,
           ref.slice(-4),
           seal(binding, "config", parsed.data),
-          seal(binding, "credentials." + next, cmd.credentials),
+          seal(
+            binding,
+            "credentials." + next,
+            cmd.credentials ?? demoCredentials(),
+          ),
         ],
       );
       break;
@@ -178,20 +236,49 @@ async function change(
       await tx.query(
         `UPDATE crm.integration SET revision=$3, credential_revision=$3,
         credentials_enc=$4, health='unchecked', tested_at=NULL WHERE workspace_id=$1 AND provider=$2`,
-        [...keys, next, seal(row.binding_id, "credentials." + next, cmd.credentials)],
+        [
+          ...keys,
+          next,
+          seal(
+            row.binding_id,
+            "credentials." + next,
+            cmd.credentials ?? demoCredentials(),
+          ),
+        ],
       );
       break;
-    case "probe":
-      if (row.tested_at && Date.now() - row.tested_at.getTime() < 3000) {
-        throw new CrmError(429, "PROBE_THROTTLED", "Wait three seconds between checks.");
-      }
-      health = probe(row, crypto);
+    case "probe": {
+      // The row lock serializes reservations across app instances. Rotating
+      // credentials or replacing the binding cannot reset the rolling budget.
+      const {
+        rows: [budget],
+      } = await tx.query<{
+        busy: boolean;
+        limited: boolean;
+        cooldown: boolean;
+      }>(
+        `
+        SELECT count(*)>=5 AS limited,
+          count(*) FILTER(WHERE revision=$3 AND started_at>clock_timestamp()-interval '15 seconds')>0 AS busy,
+          coalesce($4::timestamptz>clock_timestamp()-interval '3 seconds',false) AS cooldown
+        FROM crm.integration_probe WHERE workspace_id=$1 AND provider=$2
+          AND started_at>clock_timestamp()-interval '1 minute'`,
+        [...keys, row.revision, row.tested_at],
+      );
+      if (budget.busy || budget.limited || budget.cooldown)
+        throw new CrmError(
+          429,
+          "PROBE_THROTTLED",
+          "A check is pending or the check limit was reached. Wait a minute and refresh.",
+        );
+      const id = randomUUID();
       await tx.query(
-        `UPDATE crm.integration SET revision=$3, health=$4, tested_at=now()
-        WHERE workspace_id=$1 AND provider=$2`,
-        [...keys, next, health],
+        `INSERT INTO crm.integration_probe(workspace_id,provider,id,actor_id,binding_id,revision)
+        VALUES ($1,$2,$3,$4,$5,$6)`,
+        [...keys, id, actorId, row.binding_id, row.revision],
       );
-      break;
+      return { id, provider: cmd.provider };
+    }
     case "pause":
     case "resume":
       await tx.query(
@@ -218,27 +305,104 @@ async function change(
   );
 }
 
-export async function integrations(
+type Scope = <T>(
+  action: string,
+  use: (tx: Transaction, actor: string, crypto: WorkspaceCrypto) => Promise<T>,
+) => Promise<T>;
+type Grant = { provider: Provider; id: string };
+
+// Re-resolve the exact grant under a fresh login check before dispatch and
+// again at settlement. A new binding or any revision invalidates earlier work.
+async function active(
   tx: Transaction,
-  crypto: WorkspaceCrypto,
-  workspaceId: string,
-  actorId: string,
-  body?: unknown,
-): Promise<Integration[]> {
-  const { rows } = await tx.query<{ allowed: boolean }>(
+  workspace: string,
+  actor: string,
+  grant: Grant,
+) {
+  const {
+    rows: [row],
+  } = await tx.query<Locked>(
     `
-    SELECT current_setting('app.tenant_id', true) = $1
-      AND current_setting('app.actor_id', true) = $2
-      AND crm.has_access($1, 'admin') AS allowed`,
-    [workspaceId, actorId],
+    SELECT i.* FROM crm.integration i JOIN crm.integration_probe p
+    USING(workspace_id,provider,revision,binding_id)
+    WHERE i.workspace_id=$1 AND i.provider=$2 AND p.id=$3 AND p.actor_id=$4
+      AND i.state='ready' AND p.started_at>clock_timestamp()-interval '15 seconds'
+    FOR UPDATE OF i`,
+    [workspace, grant.provider, grant.id, actor],
   );
-  if (!rows[0].allowed) {
-    throw new CrmError(403, "ACCESS_DENIED", "Workspace administrator access is required.");
-  }
-  if (body !== undefined) {
-    const parsed = commands.safeParse(body);
-    if (!parsed.success) invalid();
-    await change(tx, crypto, workspaceId, actorId, parsed.data);
-  }
-  return snapshot(tx, workspaceId);
+  if (!row || !canRun(grant.provider, "local_probe"))
+    throw new CrmError(
+      409,
+      "STALE_CHECK",
+      "This check has expired or the connection changed. Refresh and try again.",
+    );
+  return row;
+}
+
+export async function integrations(
+  scope: Scope,
+  workspaceId: string,
+  body?: unknown,
+  transport?: LocalTransport,
+): Promise<Integration[]> {
+  const result = await scope(
+    body === undefined ? "integrations.read" : "integrations.change",
+    async (tx, actorId, crypto) => {
+      const { rows } = await tx.query<{ allowed: boolean }>(
+        `SELECT current_setting('app.tenant_id', true) = $1
+        AND current_setting('app.actor_id', true) = $2
+        AND crm.has_access($1, 'admin') AS allowed`,
+        [workspaceId, actorId],
+      );
+      if (!rows[0].allowed)
+        throw new CrmError(
+          403,
+          "ACCESS_DENIED",
+          "Workspace administrator access is required.",
+        );
+      if (body !== undefined) {
+        const parsed = commands.safeParse(body);
+        if (!parsed.success) invalid();
+        const grant = await change(
+          tx,
+          crypto,
+          workspaceId,
+          actorId,
+          parsed.data,
+        );
+        if (grant) return grant;
+      }
+      return snapshot(tx, workspaceId);
+    },
+  );
+  if (Array.isArray(result)) return result;
+
+  const input = await scope(
+    "integrations.dispatch",
+    async (tx, actor, crypto) =>
+      readSettings(await active(tx, workspaceId, actor, result), crypto),
+  );
+  const started = performance.now();
+  // Never hold a database transaction during transport. Retry is manual.
+  const failure = input
+    ? await boundedProbe(input, transport)
+    : "invalid_credentials";
+  const elapsed = Math.round(performance.now() - started);
+  return scope("integrations.complete", async (tx, actor) => {
+    const row = await active(tx, workspaceId, actor, result);
+    const health = failure ? "failed" : "verified";
+    const keys = [workspaceId, result.provider, row.revision + 1, health];
+    await tx.query(
+      `UPDATE crm.integration SET revision=$3,health=$4,tested_at=clock_timestamp()
+      WHERE workspace_id=$1 AND provider=$2`,
+      keys,
+    );
+    await tx.query(
+      `INSERT INTO crm.integration_event
+      (workspace_id,provider,revision,health,actor_id,action,probe_id,failure_code,elapsed_ms)
+      VALUES ($1,$2,$3,$4,$5,'probe',$6,$7,$8)`,
+      [...keys, actor, result.id, failure, elapsed],
+    );
+    return snapshot(tx, workspaceId);
+  });
 }

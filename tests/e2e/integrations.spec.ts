@@ -57,3 +57,67 @@ test("provider setup stays local and belongs to the selected client", async ({
   expect(unexpected).toEqual([]);
   expect(await page.pageErrors()).toEqual([]);
 });
+
+test("on a phone a Scenario outage can be resolved by reauthorizing a different project", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  const diagnostics: string[] = [];
+  const requests: string[] = [];
+  const external: string[] = [];
+  page.on("console", (message) => diagnostics.push(message.text()));
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== baseURL) {
+      external.push(url.origin);
+      return route.abort();
+    }
+    if (url.pathname === "/api/integrations")
+      requests.push(request.postData() ?? "");
+    return route.continue();
+  });
+  const provider = page.getByRole("region", { name: "Scenario", exact: true });
+  const press = async (name: string) =>
+    provider.getByRole("button", { name, exact: true }).click();
+  const project = provider.getByLabel("Demo project");
+  const health = provider.locator("dd[data-health]");
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Integrations", exact: true }).click();
+  await press("Set up");
+  await project.selectOption("offline-5030");
+  await press("Connect locally");
+  await expect(provider.getByText("Local checks only")).toBeVisible();
+  await press("Test connection");
+  await expect(health).toHaveText("Local check failed");
+  await expect(provider.getByRole("status")).toContainText(
+    "Provider unavailable",
+  );
+  await press("Reauthorize");
+  await expect(
+    provider.getByRole("button", { name: "Confirm reauthorization" }),
+  ).toBeDisabled();
+  await project.selectOption("reserve-4073");
+  await press("Confirm reauthorization");
+  await expect(provider.getByText("••••4073")).toBeVisible();
+  await expect(health).toHaveText("Check pending");
+  await press("Test connection");
+  await expect(health).toHaveText("Local check passed");
+  await provider.getByText(/Activity history/).click();
+  await expect(provider.getByRole("listitem")).toHaveCount(4);
+  await expect(provider.getByText(/ms · Check/)).toHaveCount(2);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await press("Disconnect");
+  await press("Confirm disconnect");
+  await expect(health).toHaveText("No credentials");
+  expect(external).toEqual([]);
+  expect(requests.join(" ")).not.toMatch(/credentials|keyId|secret/);
+  expect(diagnostics.join(" ")).not.toMatch(/demo-|keyId|secret|_enc/);
+  expect(await page.pageErrors()).toEqual([]);
+});

@@ -60,6 +60,17 @@ export async function bootstrap(db: Database, key: Buffer) {
       );
       await migrateKeys(tx, key);
     }
+    const checks = await tx.query(
+      "SELECT FROM pg_class WHERE oid=to_regclass('crm.integration_probe')",
+    );
+    if (!checks.rows.length) {
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "010-integration-probes.sql"),
+          "utf8",
+        ),
+      );
+    }
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");
@@ -252,42 +263,54 @@ function createStore(
     area: "team" | "integrations" | "jobs",
     body?: unknown,
   ) {
+    if (area === "integrations") {
+      return integrations(
+        (action, use) =>
+          inWorkspace(
+            app,
+            token,
+            id,
+            async (tx, scope) =>
+              use(
+                tx,
+                scope.actor,
+                await loadWorkspaceKey(tx, key, scope.id, "integration"),
+              ),
+            "admin",
+            action,
+            db,
+          ),
+        id,
+        body,
+      );
+    }
     return inWorkspace(
       area === "team" ? db : app,
       token,
       id,
       async (tx, scope) => {
         if (area === "jobs") return operations(tx, id, body);
-        if (area === "team") {
-          await tx.exec("SET LOCAL ROLE access_user");
-          const direct = await team(tx, identity, id, scope.actor, body);
-          const { rows } = await tx.query<{
-            id: string;
-            email_enc: Uint8Array;
-            role: string;
-          }>(
-            `
+        await tx.exec("SET LOCAL ROLE access_user");
+        const direct = await team(tx, identity, id, scope.actor, body);
+        const { rows } = await tx.query<{
+          id: string;
+          email_enc: Uint8Array;
+          role: string;
+        }>(
+          `
             SELECT f.id,f.email_enc,x.role FROM iam.assignment x JOIN iam.staff f ON f.id=x.staff_id
             JOIN iam.account a ON a.id=f.user_id
             WHERE x.workspace_id=$1 AND NOT f.revoked AND NOT a.disabled ORDER BY f.created_at,f.id`,
-            [id],
-          );
-          return {
-            ...direct,
-            assigned: rows.map((row) => ({
-              id: row.id,
-              role: row.role,
-              email: identity.open(row.id, "staff.email", row.email_enc),
-            })),
-          };
-        }
-        return integrations(
-          tx,
-          await loadWorkspaceKey(tx, key, id, "integration"),
-          id,
-          scope.actor,
-          body,
+          [id],
         );
+        return {
+          ...direct,
+          assigned: rows.map((row) => ({
+            id: row.id,
+            role: row.role,
+            email: identity.open(row.id, "staff.email", row.email_enc),
+          })),
+        };
       },
       "admin",
       area + (body === undefined ? ".read" : ".change"),

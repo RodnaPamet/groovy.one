@@ -42,11 +42,33 @@
         "app_user SELECT"
       ],
       "references": [
-        "FOREIGN KEY (workspace_id, provider) REFERENCES crm.integration(workspace_id, provider)"
+        "FOREIGN KEY (workspace_id, provider) REFERENCES crm.integration(workspace_id, provider)",
+        "FOREIGN KEY (workspace_id, provider, probe_id) REFERENCES crm.integration_probe(workspace_id, provider, id)"
       ],
       "policies": [
         "read_integration_history PERMISSIVE SELECT TO app_user USING ((workspace_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND crm.has_access(workspace_id, 'admin'::text))",
-        "record_integration_history PERMISSIVE INSERT TO app_user CHECK ((workspace_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND ((actor_id)::text = current_setting('app.actor_id'::text, true)) AND crm.has_access(workspace_id, 'admin'::text))"
+        "record_integration_history PERMISSIVE INSERT TO app_user CHECK ((workspace_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND ((actor_id)::text = current_setting('app.actor_id'::text, true)) AND crm.has_access(workspace_id, 'admin'::text))",
+        "settle_check RESTRICTIVE INSERT TO app_user CHECK ((action <> 'probe'::text) OR (EXISTS ( SELECT\n   FROM (crm.integration_probe p\n     JOIN crm.integration i USING (workspace_id, provider, binding_id))\n  WHERE ((p.workspace_id = integration_event.workspace_id) AND (p.provider = integration_event.provider) AND (p.id = integration_event.probe_id) AND (p.actor_id = integration_event.actor_id) AND ((p.revision + 1) = integration_event.revision) AND (p.started_at > (clock_timestamp() - '00:00:15'::interval)) AND (i.state = 'ready'::text) AND (i.revision = integration_event.revision) AND (i.health = integration_event.health)))))"
+      ]
+    },
+    {
+      "name": "crm.integration_probe",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT(actor_id)",
+        "app_user INSERT(binding_id)",
+        "app_user INSERT(id)",
+        "app_user INSERT(provider)",
+        "app_user INSERT(revision)",
+        "app_user INSERT(workspace_id)",
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, provider, revision) REFERENCES crm.integration_event(workspace_id, provider, revision)"
+      ],
+      "policies": [
+        "read_checks PERMISSIVE SELECT TO app_user USING ((workspace_id = current_setting('app.tenant_id'::text, true)) AND crm.has_access(workspace_id, 'admin'::text))",
+        "start_check PERMISSIVE INSERT TO app_user CHECK ((workspace_id = current_setting('app.tenant_id'::text, true)) AND ((actor_id)::text = current_setting('app.actor_id'::text, true)) AND crm.has_access(workspace_id, 'admin'::text) AND (EXISTS ( SELECT\n   FROM crm.integration i\n  WHERE ((i.workspace_id = integration_probe.workspace_id) AND (i.provider = integration_probe.provider) AND (i.revision = integration_probe.revision) AND (i.binding_id = integration_probe.binding_id) AND (i.state = 'ready'::text)))))"
       ]
     },
     {
