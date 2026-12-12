@@ -24,7 +24,8 @@
     "setup": "tsx scripts/setup.mts",
     "setup:agency": "tsx scripts/setup.mts --agency",
     "migrate": "tsx scripts/migrate.mts",
-    "worker": "tsx scripts/worker.mts"
+    "worker": "tsx scripts/worker.mts",
+    "setup:support": "tsx scripts/setup.mts --support"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",

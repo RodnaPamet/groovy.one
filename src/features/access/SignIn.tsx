@@ -9,7 +9,11 @@ import { AccessError, messageFor, request } from "./request";
 import styles from "./access.module.css";
 
 type Setup =
-  | { email: null; secret: string; setup: "initial" | "agency" | "upgrade" }
+  | {
+      email: null;
+      secret: string;
+      setup: "initial" | "agency" | "upgrade" | "support";
+    }
   | { email: string; secret: null };
 type Step =
   { mode: "login" | "prepare" } | ({ mode: "register"; code: string } & Setup);
@@ -145,7 +149,8 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
   const login = step.mode === "login";
   const prepare = step.mode === "prepare";
   const owner = step.mode === "register" && step.email === null;
-  const onboarding = owner && step.setup !== "upgrade";
+  const onboarding =
+    owner && step.setup !== "upgrade" && step.setup !== "support";
 
   function changeStep(next: Step) {
     setStep(next);
@@ -170,7 +175,7 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
         if (
           result.email === null &&
           result.secret &&
-          ["initial", "agency", "upgrade"].includes(result.setup)
+          ["initial", "agency", "upgrade", "support"].includes(result.setup)
         ) {
           changeStep({
             mode: "register",
@@ -238,7 +243,9 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
               : prepare
                 ? "Set up your account"
                 : owner
-                  ? "Set up your owner account"
+                  ? step.setup === "support"
+                    ? "Set up your support account"
+                    : "Set up your owner account"
                   : "Join your team"}
           </h1>
           <p>

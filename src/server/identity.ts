@@ -39,6 +39,7 @@ type Account = {
   pass_hash: string;
   totp_enc: Uint8Array | null;
   last_step: number;
+  support: boolean;
 };
 
 export async function principal(tx: Transaction, token: string) {
@@ -46,8 +47,8 @@ export async function principal(tx: Transaction, token: string) {
   await tx.exec("SET LOCAL ROLE access_user");
   const {
     rows: [account],
-  } = await tx.query<Pick<Account, "id" | "email_enc">>(
-    "SELECT id,email_enc FROM iam.account a JOIN iam.session s ON a.id=s.user_id WHERE token_hash=$1 AND expires_at>now() AND NOT a.disabled",
+  } = await tx.query<Pick<Account, "id" | "email_enc" | "support">>(
+    "SELECT id,email_enc,support FROM iam.account a JOIN iam.session s ON a.id=s.user_id WHERE token_hash=$1 AND expires_at>now() AND NOT a.disabled",
     [hash],
   );
   if (!account)
@@ -82,10 +83,14 @@ export async function profile(
   crypto: WorkspaceCrypto,
   token: string,
 ): Promise<Session> {
-  const { id, email_enc, workspaces, agencies } = await principal(tx, token);
+  const { id, email_enc, workspaces, agencies, support } = await principal(
+    tx,
+    token,
+  );
   return {
     id,
     email: crypto.open(id, "account.email", email_enc),
+    ...(support && { support: true }),
     workspaces,
     agencies,
   };
@@ -141,7 +146,7 @@ async function enrollment(
             EXISTS(SELECT 1 FROM iam.setup_receipt WHERE hash=$1) AS used`,
     [hash],
   );
-  if (state.used || state.occupied !== (kind === "agency")) invalidCode();
+  if (state.used || state.occupied !== (kind !== "initial")) invalidCode();
   const setup =
     kind === "initial" && state.legacy ? ("upgrade" as const) : kind;
   if (prepare) {
@@ -198,7 +203,7 @@ async function authenticate(
   if (account || (pending.email && pending.email !== input.email))
     invalidCode();
   if (
-    !pending.secret &&
+    (!pending.secret || pending.setup === "support") &&
     (input.sample ||
       input.agencyName !== undefined ||
       input.clientName !== undefined)
@@ -212,8 +217,8 @@ async function authenticate(
   const secret = pending.secret;
   const step = secret ? verifyTotp(secret, input.otp ?? "", -1) : -1;
   await tx.query(
-    `INSERT INTO iam.account(id,email_index,email_enc,pass_hash,totp_enc,last_step)
-                  VALUES ($1,$2,$3,$4,$5,$6)`,
+    `INSERT INTO iam.account(id,email_index,email_enc,pass_hash,totp_enc,last_step,support)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [
       id,
       index,
@@ -221,6 +226,7 @@ async function authenticate(
       await hashPassword(input.password),
       secret ? crypto.seal(id, "account.totp", secret) : null,
       step,
+      pending.setup === "support",
     ],
   );
   if (secret) {
@@ -342,7 +348,7 @@ export async function sessionRequest(
         "INSERT INTO iam.session(token_hash,user_id) VALUES ($1,$2)",
         [digest(next), id],
       );
-      if (setup && input.action === "register") {
+      if (setup && setup !== "support" && input.action === "register") {
         await principal(tx, next);
         await initializeOwner(
           tx,

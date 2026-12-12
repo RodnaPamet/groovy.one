@@ -25,6 +25,7 @@ import { AppShellFrame } from "@/components/layout/AppShellFrame";
 import { MobileNavDrawer } from "@/components/layout/MobileNavDrawer";
 import { Button } from "@inflect/ui/components/ui/button";
 import Portfolio from "@/features/agency/Portfolio";
+import { SupportPortal, SupportAdmin } from "@/features/access/Support";
 import SignIn from "@/features/access/SignIn";
 import Operations from "./Operations";
 import Team from "@/features/access/Team";
@@ -116,6 +117,7 @@ export default function Workspace() {
         );
         if (signal.aborted) return;
         setSession(profile);
+        if (profile.support) return;
         const url = new URL(window.location.href);
         const id =
           url.searchParams.get("workspace") ?? profile.workspaces[0]?.id;
@@ -188,6 +190,7 @@ export default function Workspace() {
     };
   }, [session, refresh]);
 
+  if (session?.support) return <SupportPortal signOut={signOut} />;
   if (session === null) return <SignIn onSuccess={resetAccount} />;
   if (!data || !session)
     return (
@@ -563,6 +566,10 @@ function Client({
         {page === "operations" && (
           <Operations id={workspace.id} name={workspace.name} />
         )}
+        {page === "team" &&
+          session.agencies.some((a) => a.id === workspace.agencyId) && (
+            <SupportAdmin workspace={workspace.id} name={workspace.name} />
+          )}
         {page === "team" && (
           <Team
             workspaceId={workspace.id}

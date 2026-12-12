@@ -168,7 +168,7 @@ export async function staffRequest(
       rows: [account],
     } = await tx.query<{ id: string; disabled: boolean; owner: boolean }>(
       `
-     SELECT a.id,a.disabled,EXISTS(SELECT 1 FROM iam.agency_owner o WHERE o.user_id=a.id AND o.agency_id=$2) AS owner
+     SELECT a.id,(a.disabled OR a.support) AS disabled,EXISTS(SELECT 1 FROM iam.agency_owner o WHERE o.user_id=a.id AND o.agency_id=$2) AS owner
      FROM iam.account a WHERE email_index=$1`,
       [index, agency],
     );

@@ -6,8 +6,9 @@ import { setupFiles, setupLifetimeMs } from "../src/server/setup";
 
 async function main(args: string[]) {
   const agency = args.length === 1 && args[0] === "--agency";
-  if (args.length && !agency) {
-    console.error("Usage: tsx scripts/setup.mts [--agency]");
+  const support = args.length === 1 && args[0] === "--support";
+  if (args.length && !agency && !support) {
+    console.error("Usage: tsx scripts/setup.mts [--agency | --support]");
     process.exitCode = 1;
     return;
   }
@@ -21,7 +22,11 @@ async function main(args: string[]) {
   };
   const target = join(
     directory,
-    agency ? setupFiles.agency : setupFiles.initial,
+    support
+      ? setupFiles.support
+      : agency
+        ? setupFiles.agency
+        : setupFiles.initial,
   );
 
   // Publish one complete private record, even when replacing an older file.
@@ -39,8 +44,12 @@ async function main(args: string[]) {
     throw error;
   }
 
-  const purpose = agency ? "agency owner setup" : "setup";
-  const command = agency ? "setup:agency" : "setup";
+  const purpose = support
+    ? "support operator setup"
+    : agency
+      ? "agency owner setup"
+      : "setup";
+  const command = support ? "setup:support" : agency ? "setup:agency" : "setup";
   console.log(
     `Open groovy.one on localhost and enter this one-time ${purpose} code within 30 minutes.`,
   );

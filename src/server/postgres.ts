@@ -60,7 +60,7 @@ export async function checkLogin(db: Database, name: string) {
       [
         name,
         ...(name === "groovy_identity"
-          ? ["access_user", "provision_user", "app_user"]
+          ? ["access_user", "provision_user", "app_user", "support_viewer"]
           : name === "groovy_app"
             ? ["app_user"]
             : ["job_user"]),

@@ -43,6 +43,10 @@ For a single direct invitation, open [Team](docs/screens/team.png) and invite a 
 
 Open [Integrations](docs/screens/integrations.png) as the owner to set up a simulated Higgsfield account or Scenario project. The app generates dummy credentials. Test the local binding, rotate the sample keys, pause, resume or disconnect, then review its activity. Real provider credentials are unsupported. Studio simulations run independently of these settings.
 
+### Approve read-only support
+
+Enroll an independent MFA operator with `npm run setup:support`. Agency owners who administer the client can then use **Team → Temporary support** to grant read-only access for 30 minutes by default, up to two hours. [Support setup and revocation](docs/verification/support.md) explains the separate portal, audit records and recovery steps.
+
 ### Inspect background jobs
 
 As a client admin, open **Operations** after creating or editing a contact. The [worker guide](docs/verification/jobs.md) covers PostgreSQL processing, paused jobs and safe retries. The embedded demo records queued events only.

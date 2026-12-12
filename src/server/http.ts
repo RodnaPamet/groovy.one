@@ -21,7 +21,8 @@ function checkAccess(request: Request, area: Area) {
     throw new CrmError(403, "ACCESS_DENIED", "Use the local demo origin.");
   }
   const ids = url.searchParams.getAll("workspace");
-  const agencyScope = area === "portfolio" || area === "staff";
+  const agencyScope =
+    area === "portfolio" || area === "staff" || area === "support";
   if (agencyScope && ids.length)
     throw new CrmError(
       400,
@@ -79,7 +80,14 @@ function json(data: unknown, status: number) {
 }
 
 type Area =
-  "jobs" | "staff" | "portfolio" | "crm" | "session" | "team" | "integrations";
+  | "support"
+  | "jobs"
+  | "staff"
+  | "portfolio"
+  | "crm"
+  | "session"
+  | "team"
+  | "integrations";
 export async function handleCrm(
   request: Request,
   getStore: () => Promise<CrmStore> = demoStore,
@@ -88,7 +96,10 @@ export async function handleCrm(
   try {
     const method = request.method;
     if (
-      (method !== "GET" || area === "portfolio" || area === "staff") &&
+      (method !== "GET" ||
+        area === "portfolio" ||
+        area === "staff" ||
+        area === "support") &&
       method !== "POST" &&
       !(area === "crm" && method === "PATCH")
     ) {
@@ -114,6 +125,7 @@ export async function handleCrm(
       }
       return response;
     }
+    if (area === "support") return json(await store.support(token, body), 200);
     if (area === "staff") return json(await store.staff(token, body), 200);
     if (area === "portfolio") {
       const { replay, ...result } = await store.provision(token, body);
