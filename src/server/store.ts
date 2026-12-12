@@ -1,83 +1,25 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
-import { audit, principal, sessionRequest } from "./identity";
+import { audit, principal, profile, sessionRequest } from "./identity";
 import { team } from "./team";
 import { integrations } from "./integrations";
 import type { Workspace } from "./types";
 import { crmRepository } from "./crm";
-import { examples, stages, workspaces } from "./fixtures";
+import { provision } from "./portfolio";
+import { loadKey } from "./key-source";
+import { verifyKey } from "./key-binding";
 import { workspaceCrypto } from "./protection";
 import { CrmError, requireWorkspace, validateContact } from "./validation";
 
-async function loadKey(directory: string) {
-  const file = path.join(directory, "master.key");
-  try {
-    return await readFile(file);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  // An existing cluster and missing key means the data needs recovery.
-  // Never silently provision a substitute key for that cluster.
-  const cluster = await stat(
-    path.join(directory, "pgdata", "PG_VERSION"),
-  ).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-  });
-  if (cluster)
-    throw new Error(
-      "Restore the demo master.key before opening this database.",
-    );
-  const key = randomBytes(32);
-  await writeFile(file, key, { flag: "wx", mode: 0o600 });
-  return key;
-}
-
 async function bootstrap(db: PGlite, key: Buffer) {
-  const installed = await db.query<{ ready: boolean }>(
-    "SELECT to_regclass('crm.workspace') IS NOT NULL AS ready",
-  );
-  if (!installed.rows[0].ready) {
-    const sql = await readFile(
-      path.join(process.cwd(), "db", "001-crm.sql"),
-      "utf8",
-    );
-    await db.transaction(async (tx) => {
-      await tx.exec(sql);
-      for (const workspace of workspaces) {
-        await tx.query("INSERT INTO crm.workspace VALUES ($1,$2)", [
-          workspace.id,
-          workspace.name,
-        ]);
-        for (const [position, stage] of stages.entries()) {
-          await tx.query("INSERT INTO crm.stage VALUES ($1,$2,$3,$4)", [
-            workspace.id,
-            stage.id,
-            stage.name,
-            position,
-          ]);
-        }
-        const repository = crmRepository(
-          tx,
-          workspace.id,
-          workspaceCrypto(key, workspace.id),
-        );
-        const now = Date.now();
-        for (const [i, contact] of examples(workspace.id).entries()) {
-          await repository.save(
-            contact,
-            new Date(now - (i * 34 + 1) * 3600000),
-          );
-        }
-      }
-    });
-  }
-  // Apply upgrades separately from seeding so pre-auth installations retain
-  // their original key and CRM data. A failed migration leaves no partial DDL.
+  // Each migration runs atomically on both fresh and existing databases.
   for (const [table, file] of [
+    ["crm.workspace", "001-crm.sql"],
     ["iam.account", "002-access.sql"],
     ["crm.integration", "003-integrations.sql"],
+    ["iam.agency_owner", "004-portfolio.sql"],
   ]) {
     const check = await db.query<{ pending: boolean }>(
       "SELECT to_regclass($1) IS NULL AS pending",
@@ -88,6 +30,7 @@ async function bootstrap(db: PGlite, key: Buffer) {
       await db.transaction((tx) => tx.exec(sql));
     }
   }
+  await db.transaction((tx) => verifyKey(tx, key));
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");
 }
@@ -150,7 +93,6 @@ export async function inWorkspace<T>(
 export async function openStore(directory: string) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const key = await loadKey(directory);
-  if (key.length !== 32) throw new Error("Invalid demo master.key");
   const db = new PGlite(path.join(directory, "pgdata"));
   try {
     await bootstrap(db, key);
@@ -161,7 +103,35 @@ export async function openStore(directory: string) {
 
   const identity = workspaceCrypto(key, "groovy.identity.v1");
   const session = (token: string, body?: unknown) =>
-    sessionRequest(db, identity, directory, token, body);
+    sessionRequest(db, key, identity, directory, token, body);
+
+  async function create(token: string, body: unknown) {
+    const requestId = randomUUID();
+    const action = "portfolio.create";
+    let actor: string | undefined;
+    try {
+      return await db.transaction(async (tx) => {
+        const user = await profile(tx, identity, token);
+        actor = user.id;
+        const result = await provision(tx, identity, user, body);
+        await audit(
+          tx,
+          requestId,
+          action,
+          result.replay ? "replay" : "ok",
+          actor,
+          result.workspaceId,
+        );
+        return result;
+      });
+    } catch (error) {
+      if (error instanceof CrmError && error.status === 403)
+        await db.transaction((tx) =>
+          audit(tx, requestId, action, error.code, actor),
+        );
+      throw error;
+    }
+  }
 
   async function manage(
     token: string,
@@ -236,7 +206,14 @@ export async function openStore(directory: string) {
     }
   }
 
-  return { db, session, manage, execute, close: () => db.close() };
+  return {
+    db,
+    session,
+    manage,
+    provision: create,
+    execute,
+    close: () => db.close(),
+  };
 }
 
 export type CrmStore = Awaited<ReturnType<typeof openStore>>;

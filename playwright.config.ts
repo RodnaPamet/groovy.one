@@ -4,6 +4,9 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// Never use an operator's configured root key for a disposable test database.
+delete process.env.GROOVY_MASTER_KEY_FILE;
+
 const baseURL = "http://127.0.0.1:3219";
 // The runner and Playwright workers each evaluate this config. Keep their
 // database and cookie paths stable for this run, even if a worker restarts.

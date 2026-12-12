@@ -1,8 +1,8 @@
 # groovy.one
 
-An agency CRM for managing sales and creative work across client accounts. The prototype runs locally with two sample workspaces and 38 fictional contacts.
+An agency CRM for managing sales and creative work across client accounts. Start with a blank workspace or choose two sample clients with 38 fictional contacts.
 
-**Use fictional data only.** The local prototype includes sign-in and workspace grants. Keep the server on loopback. It still uses a local encryption key and has no account recovery service.
+**Use fictional data only.** The local prototype includes sign-in and workspace grants. Keep the server on loopback. It runs on one embedded database process and has no account recovery service.
 
 [Roadmap](docs/agency-crm/ROADMAP.md) · [80 implementation prompts](docs/agency-crm/backlog.csv) · [Inflect UI inventory](docs/inflect/) · [Mobile screenshot](docs/screens/phone.png)
 
@@ -18,13 +18,15 @@ npm run setup
 npm run dev
 ```
 
-On the first run, copy the private setup code from the terminal. Open [127.0.0.1:3000](http://127.0.0.1:3000) and choose **Use a setup or invitation code** on the [sign-in screen](docs/screens/signin.png). Enter the code within 30 minutes. Choose a fictional email and a unique password, then add the displayed key to an authenticator app as a time-based account with six digits and a 30-second period. Enter its current code to finish creating the owner.
+On the first run, copy the private setup code from the terminal. Open [127.0.0.1:3000](http://127.0.0.1:3000) and choose **Use a setup or invitation code** on the [sign-in screen](docs/screens/signin.png). Enter the code within 30 minutes. Name your agency and first client, or select **Include sample clients** to follow the illustrated walkthrough. Choose a fictional email and a unique password, then add the displayed key to an authenticator app as a time-based account with six digits and a 30-second period. Enter its current code to finish creating the owner.
 
 On later runs use `npm run dev` and sign in. Each authenticator code works once. Running setup again replaces an unused setup code. It cannot reset an existing owner's password or authenticator. Keep the authenticator available.
 
 ### Manage clients and teammates
 
-Open [Clients](docs/screens/clients.png) to search your authorized workspaces. Switching clients updates the URL and clears the previous client’s transient state. The initial owner has explicit grants in both examples.
+Open [Clients](docs/screens/clients.png) to search your authorized workspaces. Switching clients updates the URL and clears the previous client’s transient state. Agency owners can use [**New client**](docs/screens/new-client-phone.png) to add an [empty workspace](docs/screens/welcome-phone.png) to an agency they own. **New agency** creates another agency and its first client under the same owner. Each new workspace starts with five pipeline stages, a single admin and no contacts or provider connections.
+
+To enroll a **different owner**, run `npm run setup:agency` after the first owner exists. Give the new owner the one-time code privately. In a separate browser profile, use the code within 30 minutes to create a new account, agency and first client. Each owner needs a separate email and authenticator enrollment. This code grants no access to previous clients. See [onboarding and key management](docs/verification/agency-onboarding.md) for upgrades, tests and limitations.
 
 In [Team](docs/screens/team.png), invite a fictional email as a viewer or editor. For a new account, copy the 24-hour code and redeem it in another browser profile or private window. No email is sent. Inviting an existing local account gives it immediate access. Select **Manage** to change a role, revoke a grant or restore it. Access is checked on every protected request.
 
@@ -39,7 +41,7 @@ Open [Integrations](docs/screens/integrations.png) as the owner to set up a simu
 
 ### Explore the sales workflow
 
-1. Choose **Forma Studio** or **Harbor Dental** in the top bar. Switch the overview between deal counts and amounts, then select a stage to see its contacts.
+1. Choose a client in the top bar. The sample clients are **Forma Studio** and **Harbor Dental**. Switch the overview between deal counts and amounts, then select a stage to see its contacts.
 2. **Add contact** creates a person and one opportunity. Edit the person, filter by stage or use Ctrl/⌘ K to find a record. Reload to verify saved changes.
 3. In the [pipeline](docs/screens/pipeline.png), drag a deal between stages or use its stage selector. On phones, use **Show stage** to browse the board.
 4. In [Creative Studio](docs/screens/creative-studio.png), edit the brief, change the palette, choose Higgsfield or Scenario and review a simulated estimate. Cancel a queued simulation or approve the sample concept.
@@ -50,8 +52,8 @@ The Creative Studio illustration is a local preview. Sample prices are illustrat
 
 - Next.js serves the app and the [CRM API](src/app/api/crm/route.ts). The server checks the origin of writes and uses opaque eight-hour HttpOnly sessions. The [access implementation notes](docs/verification/P01.md) describe the permission checks, upgrade procedure and remaining production requirements.
 - [PGlite](https://pglite.dev/) persists PostgreSQL data in `.data/pgdata`. Use a single server process per directory. Set `GROOVY_DATA_DIR` to a separate empty directory for a fresh demo. Keep it outside any public directory.
-- [CRM](db/001-crm.sql), [identity](db/002-access.sql) and [integration](db/003-integrations.sql) migrations run automatically. Seven client data tables enforce row-level security under `app_user`. The transaction binds the workspace, user, session and request. A separate restricted role handles identity data. Composite keys prevent cross-workspace references. Version checks reject stale edits and stage changes are recorded in the same transaction.
-- [Field encryption](src/server/protection.ts) uses AES-256-GCM for contact text and deal titles. It binds ciphertext to a workspace, row and field. A separate HMAC key supports duplicate email checks within a workspace. Stages, amounts and relational metadata remain queryable. The local master key is stored beside the database in `.data/master.key`. Keep both private. Losing that key makes the encrypted fields unreadable.
+- [CRM](db/001-crm.sql), [identity](db/002-access.sql), [integration](db/003-integrations.sql) and [portfolio](db/004-portfolio.sql) migrations run automatically. Seven client data tables enforce row-level security under `app_user`. The transaction binds the workspace, user, session and request. A separate restricted role handles identity data. Composite keys prevent cross-workspace references. Version checks reject stale edits and stage changes are recorded in the same transaction.
+- [Field encryption](src/server/protection.ts) uses AES-256-GCM for contact text and deal titles. It binds ciphertext to a workspace, row and field. A separate HMAC key supports duplicate email checks within a workspace. Stages, amounts and relational metadata remain queryable. By default the local master key is stored beside the database in `.data/master.key`. To store the key separately, configure [`GROOVY_MASTER_KEY_FILE`](docs/verification/agency-onboarding.md#key-storage-and-recovery) before startup. Keep both private. Losing that key makes the encrypted fields unreadable.
 - Production work includes a separate privileged migration role, managed key storage and rotation, restore drills, managed identity and recovery, live provider grants, budget reservations, durable jobs and protected media storage. See [data protection](docs/agency-crm/data-protection.md) and [video delivery](docs/agency-crm/video.md).
 
 ## Verify a change

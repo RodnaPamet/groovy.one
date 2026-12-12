@@ -11,6 +11,11 @@ import { openStore } from "../../src/server/store";
 import { registerOwner } from "./owner";
 
 test("upgrade adds access controls to an existing encrypted database without overwriting customer edits", async (t) => {
+  const external = process.env.GROOVY_MASTER_KEY_FILE;
+  delete process.env.GROOVY_MASTER_KEY_FILE;
+  t.after(() => {
+    if (external !== undefined) process.env.GROOVY_MASTER_KEY_FILE = external;
+  });
   const directory = await mkdtemp(join(tmpdir(), "groovy-upgrade-"));
   let close: (() => Promise<void>) | undefined;
   t.after(async () => {

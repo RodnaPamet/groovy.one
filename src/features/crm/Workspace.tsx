@@ -23,6 +23,7 @@ import {
 import { AppShellFrame } from "@/components/layout/AppShellFrame";
 import { MobileNavDrawer } from "@/components/layout/MobileNavDrawer";
 import { Button } from "@inflect/ui/components/ui/button";
+import Portfolio from "@/features/agency/Portfolio";
 import SignIn from "@/features/access/SignIn";
 import Team from "@/features/access/Team";
 import Integrations from "@/features/integrations/Integrations";
@@ -49,6 +50,20 @@ const pages = [
   { id: "integrations", name: "Integrations", icon: Plug },
 ] as const;
 type Page = (typeof pages)[number]["id"];
+
+function workspaceChoices(workspaces: Session["workspaces"]) {
+  const names = new Set<string>();
+  const repeated = new Set<string>();
+  for (const { name } of workspaces) {
+    const key = name.toLowerCase();
+    if (names.has(key)) repeated.add(key);
+    names.add(key);
+  }
+  return workspaces.map(({ id, name, agency }) => ({
+    id,
+    label: repeated.has(name.toLowerCase()) ? name + " · " + agency : name,
+  }));
+}
 
 export default function Workspace() {
   const [version, setVersion] = useState(0);
@@ -181,11 +196,17 @@ export default function Workspace() {
             {problem === "No workspace access" && (
               <p>Ask your administrator for access or choose another client.</p>
             )}
-            {session?.workspaces.map((w) => (
-              <Button key={w.id} onClick={() => change(w.id)}>
-                Open {w.name}
-              </Button>
-            ))}
+            {workspaceChoices(session?.workspaces ?? []).map(
+              ({ id, label }) => (
+                <Button
+                  key={id}
+                  className="open-workspace"
+                  onClick={() => change(id)}
+                >
+                  Open {label}
+                </Button>
+              ),
+            )}
             <Button variant="secondary" onClick={refresh}>
               Try again
             </Button>
@@ -210,55 +231,6 @@ export default function Workspace() {
   );
 }
 
-function Portfolio({
-  workspaces,
-  change,
-}: {
-  workspaces: Session["workspaces"];
-  change: (id: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const rows = workspaces.filter((w) =>
-    (w.name + " " + w.agency)
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
-  return (
-    <>
-      <div className="groovy-head">
-        <div>
-          <h1>Clients</h1>
-          <p>Choose a workspace to see its contacts and pipeline.</p>
-        </div>
-      </div>
-      <div className="crm-panel clients">
-        <label>
-          <Search size={17} />
-          <input
-            type="search"
-            aria-label="Search clients"
-            placeholder="Search clients or agencies…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        {rows.map((w) => (
-          <button type="button" key={w.id} onClick={() => change(w.id)}>
-            <span className="tenant-glyph">{initials(w.name)}</span>
-            <span>
-              <strong>{w.name}</strong>
-              <small>{w.agency}</small>
-            </span>
-            <span className="access-level">{w.role}</span>
-            <ArrowRight size={17} />
-          </button>
-        ))}
-        {!rows.length && <p className="list-empty">No matching clients.</p>}
-      </div>
-    </>
-  );
-}
-
 function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className="groovy-logo">
@@ -280,6 +252,54 @@ function Logo({ compact = false }: { compact?: boolean }) {
         </span>
       )}
     </div>
+  );
+}
+
+function WelcomeArt() {
+  return (
+    <svg viewBox="0 0 270 186" fill="none" aria-hidden="true" focusable="false">
+      <circle cx="139" cy="93" r="87" fill="currentColor" opacity=".09" />
+      <circle cx="139" cy="93" r="72" stroke="currentColor" opacity=".22" />
+      <g transform="rotate(10 148 87)">
+        <rect
+          x="73"
+          y="34"
+          width="147"
+          height="95"
+          rx="14"
+          fill="#ffc16d"
+          stroke="#743510"
+        />
+        <path d="M75 53h144" stroke="#743510" />
+      </g>
+      <g transform="rotate(-8 117 98)">
+        <rect x="43" y="53" width="153" height="97" rx="14" fill="#733615" />
+        <rect
+          x="43"
+          y="49"
+          width="153"
+          height="97"
+          rx="14"
+          fill="#fff3dc"
+          stroke="#743510"
+          strokeWidth="1.5"
+        />
+        <circle cx="83" cy="98" r="22" fill="#ffc16d" />
+        <circle cx="83" cy="91" r="7" fill="#743510" />
+        <path d="M70 111a13 11 0 0 1 26 0" fill="#743510" />
+        <g stroke="#743510" strokeWidth="5" strokeLinecap="round">
+          <path d="M121 85h48" />
+          <path d="M121 98h36M121 111h23" opacity=".4" />
+        </g>
+      </g>
+      <path
+        d="M37 24v28M23 38h28M230 123v40M210 143h40M220 133l20 20M220 153l20-20"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <circle cx="251" cy="119" r="3" fill="currentColor" />
+    </svg>
   );
 }
 
@@ -308,6 +328,18 @@ function Client({
   const dialog = useRef<HTMLDialogElement>(null);
   const workspace = data.workspaces.find((w) => w.id === data.workspaceId)!;
   const canEdit = workspace.role !== "viewer";
+  const welcome = page === "overview" && data.contacts.length === 0;
+  const addContact = canEdit && (
+    <Button
+      type="button"
+      disabled={busy}
+      className="crm-primary"
+      icon={<Plus />}
+      onClick={() => setEdit(null)}
+    >
+      Add contact
+    </Button>
+  );
   const views = pages.filter((v) => {
     if (v.id === "integrations" || v.id === "team")
       return workspace.role === "admin";
@@ -316,18 +348,27 @@ function Client({
   });
   const switcher = (
     <label className="crm-switch">
-      <span className="tenant-glyph">{initials(workspace.name)}</span>
-      <strong>{workspace.name}</strong>
-      <ChevronsUpDown size={15} />
+      <span className="tenant-glyph" aria-hidden>
+        {initials(workspace.name)}
+      </span>
+      <span className="crm-switch-name">
+        <strong>{workspace.name}</strong>
+        <small id="current-agency">
+          <span className="sr-only">Agency </span>
+          {workspace.agency}
+        </small>
+      </span>
+      <ChevronsUpDown size={15} aria-hidden />
       <select
         aria-label="Client workspace"
+        aria-describedby="current-agency"
         value={workspace.id}
         disabled={busy}
         onChange={(e) => change(e.target.value)}
       >
-        {data.workspaces.map((w) => (
-          <option key={w.id} value={w.id}>
-            {w.name}
+        {workspaceChoices(data.workspaces).map(({ id, label }) => (
+          <option key={id} value={id} title={label}>
+            {label}
           </option>
         ))}
       </select>
@@ -509,7 +550,12 @@ function Client({
     >
       <div className="groovy-page">
         {page === "clients" && (
-          <Portfolio workspaces={session.workspaces} change={change} />
+          <Portfolio
+            session={session}
+            workspaceId={workspace.id}
+            change={change}
+            onDenied={onDenied}
+          />
         )}
         {page === "team" && (
           <Team
@@ -531,26 +577,24 @@ function Client({
                     ? "Contacts"
                     : "Sales pipeline"}
               </h1>
-              <p>
-                {page === "overview"
-                  ? "All opportunities at " + workspace.name
-                  : page === "contacts"
-                    ? data.contacts.length + " people in " + workspace.name
-                    : canEdit
-                      ? "Move an opportunity by dragging it or choosing a stage."
-                      : "View opportunities by stage."}
-              </p>
+              {!welcome && (
+                <p>
+                  {page === "overview"
+                    ? "All opportunities at " + workspace.name
+                    : page === "contacts"
+                      ? data.contacts.length +
+                        (data.contacts.length === 1
+                          ? " person in "
+                          : " people in ") +
+                        workspace.name
+                      : canEdit
+                        ? "Move an opportunity by dragging it or choosing a stage."
+                        : "View opportunities by stage."}
+                </p>
+              )}
             </div>
             {canEdit ? (
-              <Button
-                type="button"
-                disabled={busy}
-                className="crm-primary"
-                icon={<Plus />}
-                onClick={() => setEdit(null)}
-              >
-                Add contact
-              </Button>
+              !welcome && addContact
             ) : (
               <span className="access-level">View only</span>
             )}
@@ -561,7 +605,27 @@ function Client({
             {error}
           </p>
         )}
-        {page === "overview" && <Overview {...common} show={go} />}
+        {welcome && (
+          <section
+            className="crm-panel crm-welcome"
+            aria-labelledby="welcome-heading"
+          >
+            <WelcomeArt />
+            <div>
+              <h2 id="welcome-heading">
+                Welcome to{" "}
+                {workspace.name.length > 36 ? "your workspace" : workspace.name}
+              </h2>
+              <p>
+                {canEdit
+                  ? "Add your first contact to start the pipeline. You can enter a deal value and stage now or fill them in later."
+                  : "Your team hasn’t added any contacts yet. Once they do, you’ll see the sales pipeline here."}
+              </p>
+              {addContact}
+            </div>
+          </section>
+        )}
+        {page === "overview" && !welcome && <Overview {...common} show={go} />}
         {page === "contacts" && (
           <People {...common} stage={stage} setStage={setStage} />
         )}

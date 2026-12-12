@@ -12,6 +12,9 @@ import { workspaceCrypto } from "../../src/server/protection";
 import { inWorkspace, openStore } from "../../src/server/store";
 import { validateContact } from "../../src/server/validation";
 
+// Never use an operator's configured root key for a disposable test database.
+delete process.env.GROOVY_MASTER_KEY_FILE;
+
 test("field envelopes reject the wrong client, key, record, field, version and modified data", () => {
   const root = randomBytes(32);
   const a = workspaceCrypto(root, "studio");

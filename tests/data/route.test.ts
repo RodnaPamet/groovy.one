@@ -11,6 +11,9 @@ import { handleCrm } from "../../src/server/http";
 import { demoStore, inWorkspace } from "../../src/server/store";
 import type { CrmData } from "../../src/server/types";
 
+// Never use an operator's configured root key for a disposable test database.
+delete process.env.GROOVY_MASTER_KEY_FILE;
+
 const origin = "https://demo.example.test";
 const endpoint = origin + "/api/crm?workspace=";
 const headers = { origin, "Content-Type": "application/json; charset=utf-8" };
