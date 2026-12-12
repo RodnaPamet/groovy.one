@@ -97,6 +97,15 @@ export async function claim(db: Database): Promise<Lease | undefined> {
   });
 }
 
+// Apply bounded jitter to independent workers after a database outage.
+// Reset the consecutive failure count on the next successful poll.
+export function pollBackoff(failures: number) {
+  if (!Number.isSafeInteger(failures) || failures < 1)
+    throw new RangeError("Expected a positive failure count");
+  const seconds = Math.min(60, 5 * 2 ** Math.min(failures - 1, 4));
+  return Math.round(seconds * (900 + Math.random() * 100));
+}
+
 export async function finish(db: Database, claim: Lease, outcome: Outcome) {
   const { workspace, id, lease } = claim;
   return jobContext(db, workspace, async (tx) => {

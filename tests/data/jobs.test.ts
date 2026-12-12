@@ -10,6 +10,7 @@ import {
   claim,
   finish,
   classifyFailure,
+  pollBackoff,
   processOne,
 } from "../../src/server/jobs";
 import { GET, POST, dynamic, runtime } from "../../src/app/api/jobs/route";
@@ -191,4 +192,19 @@ test("only retry known transient database failures", () => {
     Object.assign(Error(), { code: "23514" }),
   ])
     assert.equal(classifyFailure(error), "permanent");
+});
+
+test("worker outage polling backs off with bounded jitter", () => {
+  for (const bad of [0, -1, 1.5, NaN])
+    assert.throws(() => pollBackoff(bad), RangeError);
+  for (const [count, max] of [
+    [1, 5000],
+    [2, 10000],
+    [4, 40000],
+    [5, 60000],
+    [100, 60000],
+  ]) {
+    const delay = pollBackoff(count);
+    assert.ok(delay >= max * 0.9 && delay <= max);
+  }
 });
