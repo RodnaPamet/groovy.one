@@ -5,7 +5,7 @@ import { ShieldCheck, ArrowRight, LogOut } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
-import { messageFor, request } from "./request";
+import { AccessError, messageFor, useSessionRequest } from "./request";
 import type { SupportGrant, SupportView } from "@/server/types";
 import s from "./Support.module.css";
 
@@ -15,13 +15,12 @@ const time = (g: SupportGrant) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-export function SupportAdmin({
-  workspace,
-  name,
-}: {
+type AdminProps = {
   workspace: string;
   name: string;
-}) {
+  onDenied: () => void;
+};
+export function SupportAdmin(props: AdminProps) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
@@ -36,8 +35,7 @@ export function SupportAdmin({
       </Button>
       {open && (
         <GrantPanel
-          workspace={workspace}
-          name={name}
+          {...props}
           close={() => {
             setOpen(false);
             requestAnimationFrame(() => trigger.current?.focus());
@@ -51,11 +49,9 @@ function GrantPanel({
   workspace,
   name,
   close,
-}: {
-  workspace: string;
-  name: string;
-  close: () => void;
-}) {
+  onDenied,
+}: AdminProps & { close: () => void }) {
+  const request = useSessionRequest();
   const [grants, setGrants] = useState<SupportGrant[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -71,7 +67,9 @@ function GrantPanel({
         if (!controller.signal.aborted) setGrants(result);
       })
       .catch((reason) => {
-        if (!controller.signal.aborted) setError(messageFor(reason));
+        if (controller.signal.aborted) return;
+        if (reason instanceof AccessError && reason.status === 403) onDenied();
+        else setError(messageFor(reason));
       });
     const timer = setInterval(
       () =>
@@ -84,7 +82,7 @@ function GrantPanel({
       clearInterval(timer);
       controller.abort();
     };
-  }, [workspace]);
+  }, [workspace, request, onDenied]);
   const begin = useActionSignal();
   async function send(cmd: object, form?: HTMLFormElement) {
     setBusy(true);
@@ -102,7 +100,9 @@ function GrantPanel({
       setNotice(form ? "Read-only access approved." : "Access revoked.");
       form?.reset();
     } catch (reason) {
-      if (!signal.aborted) setError(messageFor(reason));
+      if (signal.aborted) return;
+      if (reason instanceof AccessError && reason.status === 403) onDenied();
+      else setError(messageFor(reason));
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -204,6 +204,7 @@ function GrantPanel({
 }
 
 export function SupportPortal({ signOut }: { signOut: () => void }) {
+  const request = useSessionRequest();
   const [inbox, setInbox] = useState<SupportGrant[]>();
   const [selected, setSelected] = useState<string>();
   const [view, setView] = useState<SupportView>();
@@ -267,7 +268,7 @@ export function SupportPortal({ signOut }: { signOut: () => void }) {
       window.removeEventListener("pagehide", hide);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [selected, version]);
+  }, [selected, version, request]);
   useEffect(() => {
     if (!view) return;
     const tick = () => setNow(Date.now());

@@ -1,3 +1,4 @@
+import { digest } from "./credentials";
 import { type CrmStore, demoStore } from "./store";
 import { CrmError, requireWorkspace } from "./validation";
 
@@ -75,8 +76,31 @@ async function readJson(request: Request): Promise<unknown> {
 function json(data: unknown, status: number) {
   return Response.json(data, {
     status,
-    headers: { "Cache-Control": "private, no-store" },
+    headers: {
+      "Cache-Control": "private, no-store",
+      Vary: "Cookie, X-Groovy-Session",
+    },
   });
+}
+
+// This comparison binds the caller's page to its original login. The tag is
+// distinct from the database lookup hash and cannot authenticate a request.
+function sessionTag(token: string) {
+  return digest("groovy.browser.v1:" + token);
+}
+
+function sessionCookie(headers: Headers) {
+  const values = (headers.get("cookie") ?? "")
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith("groovy_session="));
+  if (values.length > 1)
+    throw new CrmError(
+      401,
+      "AMBIGUOUS_SESSION",
+      "Clear the duplicate session cookies.",
+    );
+  return values[0]?.match(/^groovy_session=([A-Za-z0-9_-]{43})$/)?.[1] ?? "";
 }
 
 type Area =
@@ -106,16 +130,27 @@ export async function handleCrm(
       throw new CrmError(405, "METHOD_NOT_ALLOWED", "Unsupported method.");
     }
     const { workspace, origin } = checkAccess(request, area);
-    const token =
-      request.headers
-        .get("cookie")
-        ?.match(/(?:^|;\s*)groovy_session=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1] ??
-      "";
+    const token = sessionCookie(request.headers);
     const body = method === "GET" ? undefined : await readJson(request);
+    const protectedAction =
+      area !== "session" ||
+      (body as { action?: string } | null)?.action === "logout";
+    if (
+      protectedAction &&
+      token &&
+      request.headers.get("X-Groovy-Session") !== sessionTag(token)
+    )
+      throw new CrmError(
+        401,
+        "SESSION_CHANGED",
+        "Your session changed. Reopen the workspace.",
+      );
     const store = await getStore();
     if (area === "session") {
       const result = await store.session(token, body);
       const response = json(result.data, 200);
+      if (method === "GET")
+        response.headers.set("X-Groovy-Session", sessionTag(token));
       if (result.token !== undefined) {
         const secure = origin.startsWith("https://") ? "; Secure" : "";
         response.headers.set(

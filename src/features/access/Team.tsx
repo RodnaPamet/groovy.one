@@ -7,7 +7,7 @@ import { Button } from "@inflect/ui/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import Code from "./Code";
-import { AccessError, messageFor, request } from "./request";
+import { AccessError, messageFor, useSessionRequest } from "./request";
 import styles from "./access.module.css";
 
 type Role = "editor" | "viewer";
@@ -39,6 +39,7 @@ export default function Team(props: TeamProps) {
 }
 
 function Roster({ workspaceId, workspaceName, onDenied }: TeamProps) {
+  const request = useSessionRequest();
   const url = "/api/team?workspace=" + encodeURIComponent(workspaceId);
   const [assigned, setAssigned] = useState<StaffGrant[]>([]);
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -67,7 +68,7 @@ function Roster({ workspaceId, workspaceName, onDenied }: TeamProps) {
         else setError(messageFor(reason));
       });
     return () => controller.abort();
-  }, [url, attempt]);
+  }, [url, attempt, request]);
 
   function open(target: Member | "invite", trigger: HTMLButtonElement) {
     opener.current = trigger;
@@ -222,6 +223,7 @@ function AccessSheet({
   onChange: (team: TeamData, notice: string) => void;
   close: () => void;
 }) {
+  const request = useSessionRequest();
   const [role, setRole] = useState<Role>(
     member?.role === "editor" ? "editor" : "viewer",
   );

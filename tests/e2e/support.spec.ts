@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { test, expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { dirname } from "node:path";
@@ -69,7 +70,11 @@ test("owner approves support on a phone and revocation clears a separate read-on
       await viewer.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(360);
     expect(
-      (await viewer.request.get("/api/crm?workspace=studio")).status(),
+      (
+        await viewer.request.get("/api/crm?workspace=studio", {
+          headers: await sessionHeaders(viewer),
+        })
+      ).status(),
     ).toBe(403);
     await button(page, "Revoke access").click();
     await expect(sheet.getByRole("status")).toContainText("Access revoked");

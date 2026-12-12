@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -30,7 +31,15 @@ import SignIn from "@/features/access/SignIn";
 import Operations from "./Operations";
 import Team from "@/features/access/Team";
 import Integrations from "@/features/integrations/Integrations";
-import { request, messageFor, AccessError } from "@/features/access/request";
+import {
+  bindSession,
+  loadSession,
+  SessionApi,
+  useSessionRequest,
+  type SessionRequest,
+  messageFor,
+  AccessError,
+} from "@/features/access/request";
 import type { Session, Workspace as ClientWorkspace } from "@/server/types";
 import Studio from "@/features/studio/Studio";
 import type {
@@ -87,7 +96,13 @@ function workspaceChoices(workspaces: Session["workspaces"]) {
 
 export default function Workspace() {
   const [version, setVersion] = useState(0);
-  const [session, setSession] = useState<Session | null>();
+  const [login, setLogin] = useState<{
+    profile: Session;
+    tag: string;
+    request: SessionRequest;
+    signal: AbortSignal;
+  } | null>();
+  const session = login?.profile;
   const [ready, setReady] = useState<{
     data: CrmData;
     page: Page;
@@ -95,14 +110,17 @@ export default function Workspace() {
   }>();
   const active = useRef<AbortController | null>(null);
   const [problem, setProblem] = useState("");
-  const refresh = useCallback(() => {
+  const clear = useCallback((message = "") => {
     // Invalidate immediately, even before React disposes the previous tree.
     active.current?.abort();
-    setProblem("");
-    setSession(undefined);
+    setProblem(message);
+    setLogin(undefined);
     setReady(undefined);
-    setVersion((v) => v + 1);
   }, []);
+  const refresh = useCallback(() => {
+    clear();
+    setVersion((v) => v + 1);
+  }, [clear]);
   const change = useCallback(
     (id: string) => {
       window.history.pushState(null, "", locationFor(id));
@@ -125,12 +143,12 @@ export default function Workspace() {
     refresh();
   }, [refresh]);
   async function signOut() {
+    if (!login) return;
     try {
-      await request("/api/session", { action: "logout" });
+      await login.request("/api/session", { action: "logout" });
       resetAccount();
     } catch (e) {
-      setReady(undefined);
-      setProblem(messageFor(e));
+      if (!login.signal.aborted) clear(messageFor(e));
     }
   }
   useEffect(() => {
@@ -140,13 +158,12 @@ export default function Workspace() {
     const params = new URLSearchParams(window.location.search);
     const initialize = async () => {
       try {
-        const profile = await request<Session>(
-          "/api/session",
-          undefined,
-          signal,
-        );
+        const { profile, tag } = await loadSession(signal);
         if (signal.aborted) return;
-        setSession(profile);
+        const request = bindSession(tag, signal, () =>
+          clear("Your session changed. Check your account before continuing."),
+        );
+        setLogin({ profile, tag, request, signal });
         if (profile.support) return;
         const ids = params.getAll("workspace");
         const id = ids[0] ?? profile.workspaces[0]?.id;
@@ -155,7 +172,7 @@ export default function Workspace() {
           setProblem("No workspace access");
           return;
         }
-        const data = await records(client, undefined, signal);
+        const data = await records(request, client, undefined);
         if (signal.aborted) return;
         const views = params.getAll("view");
         const page =
@@ -166,7 +183,7 @@ export default function Workspace() {
         setReady({ data, page, signal });
       } catch (e) {
         if (signal.aborted) return;
-        if (e instanceof AccessError && e.status === 401) setSession(null);
+        if (e instanceof AccessError && e.status === 401) setLogin(null);
         else
           setProblem(
             e instanceof AccessError && e.status === 403
@@ -177,56 +194,70 @@ export default function Workspace() {
     };
     void initialize();
     const onStorage = (e: StorageEvent) => {
-      if (e.key === "groovy.account-change") refresh();
+      if (e.key === "groovy.account-change" || e.key === null) refresh();
     };
+    // A browser history snapshot can retain an entire live document even
+    // when HTTP responses use no-store. Remove its protected tree before freeze.
+    const hide = () => flushSync(() => clear());
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) refresh();
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
     window.addEventListener("storage", onStorage);
     window.addEventListener("popstate", refresh);
     return () => {
       abort.abort();
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("popstate", refresh);
     };
-  }, [version, refresh]);
+  }, [version, refresh, clear]);
 
   useEffect(() => {
-    if (!session) return;
+    if (!login) return;
     const abort = new AbortController();
+    const signal = AbortSignal.any([login.signal, abort.signal]);
+    let pending = false;
     const check = async () => {
-      if (document.hidden) return;
+      if (document.hidden || signal.aborted || pending) return;
+      pending = true;
       try {
-        const current = await request<Session>(
-          "/api/session",
-          undefined,
-          abort.signal,
-        );
+        const current = await loadSession(signal);
         if (
-          !abort.signal.aborted &&
-          JSON.stringify(current) !== JSON.stringify(session)
+          !signal.aborted &&
+          (current.tag !== login.tag ||
+            JSON.stringify(current.profile) !== JSON.stringify(login.profile))
         )
           refresh();
       } catch (e) {
-        if (
-          !abort.signal.aborted &&
-          e instanceof AccessError &&
-          e.status === 401
-        )
-          refresh();
+        if (signal.aborted) return;
+        if (e instanceof AccessError && e.status === 401) refresh();
+        else clear("Unable to verify your access. Reconnect and try again.");
+      } finally {
+        pending = false;
       }
     };
     const timer = window.setInterval(check, 30_000);
     window.addEventListener("focus", check);
-    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
     return () => {
       clearInterval(timer);
       abort.abort();
       window.removeEventListener("focus", check);
-      window.removeEventListener("pageshow", check);
+      document.removeEventListener("visibilitychange", check);
     };
-  }, [session, refresh]);
+  }, [login, refresh, clear]);
 
-  if (session?.support) return <SupportPortal signOut={signOut} />;
-  if (session === null) return <SignIn onSuccess={resetAccount} />;
-  if (!ready || !session)
+  if (login?.profile.support)
+    return (
+      <SessionApi value={login.request}>
+        <SupportPortal signOut={signOut} />
+      </SessionApi>
+    );
+  if (login === null) return <SignIn onSuccess={resetAccount} />;
+  if (!ready || !session || !login)
     return (
       <div className="groovy-loading" role="status">
         <Logo />
@@ -260,16 +291,18 @@ export default function Workspace() {
       </div>
     );
   return (
-    <Client
-      key={session.id + ":" + ready.data.workspaceId + ":" + version}
-      initial={ready.data}
-      initialPage={ready.page}
-      signal={ready.signal}
-      session={session}
-      change={change}
-      signOut={signOut}
-      onDenied={onDenied}
-    />
+    <SessionApi value={login.request}>
+      <Client
+        key={session.id + ":" + ready.data.workspaceId + ":" + version}
+        initial={ready.data}
+        initialPage={ready.page}
+        signal={ready.signal}
+        session={session}
+        change={change}
+        signOut={signOut}
+        onDenied={onDenied}
+      />
+    </SessionApi>
   );
 }
 
@@ -362,6 +395,7 @@ function Client({
   onDenied: () => void;
   change: (id: string) => void;
 }) {
+  const request = useSessionRequest();
   const [data, setData] = useState(initial);
   const [page, setPage] = useState<Page>(initialPage);
   const [stage, setStage] = useState("");
@@ -471,7 +505,7 @@ function Client({
     setBusy(true);
     setError("");
     try {
-      const result = await records(workspace, change, signal);
+      const result = await records(request, workspace, change);
       if (!signal.aborted) setData(result);
     } catch (e) {
       if (signal.aborted) return;
@@ -615,7 +649,11 @@ function Client({
         )}
         {page === "team" &&
           session.agencies.some((a) => a.id === workspace.agencyId) && (
-            <SupportAdmin workspace={workspace.id} name={context} />
+            <SupportAdmin
+              workspace={workspace.id}
+              name={context}
+              onDenied={onDenied}
+            />
           )}
         {page === "team" && (
           <Team

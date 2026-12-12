@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, KeyRound } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
 import { Input } from "@/components/ui/input";
 import Code from "./Code";
-import { AccessError, messageFor, request } from "./request";
+import { AccessError, messageFor, authenticate } from "./request";
 import styles from "./access.module.css";
 
 type Setup =
@@ -168,7 +168,7 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
     try {
       if (step.mode === "prepare") {
         const code = get("code").trim();
-        const result = await request<Setup>("/api/session", {
+        const result = await authenticate<Setup>({
           action: "prepare",
           code,
         });
@@ -205,7 +205,7 @@ export default function SignIn({ onSuccess }: { onSuccess: () => void }) {
               clientName: get("clientName").trim(),
             }
         : {};
-      await request("/api/session", {
+      await authenticate({
         action: step.mode,
         ...(step.mode === "register" && { code: step.code }),
         email: get("email").trim(),

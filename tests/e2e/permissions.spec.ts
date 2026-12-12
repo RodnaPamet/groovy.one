@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { test, expect, type Page, type APIResponse } from "@playwright/test";
 import { randomBytes, randomUUID } from "node:crypto";
 
@@ -95,22 +96,29 @@ test("an invite grants access to one client, promotion enables edits and revocat
     await button(member, "Open Forma Studio").click();
     await expect(overview).toBeVisible();
 
+    const headers = await sessionHeaders(member);
     const studio = "/api/crm?workspace=studio";
-    const snapshot = await member.request.get(studio);
+    const snapshot = await member.request.get(studio, { headers });
     expect(snapshot.status()).toBe(200);
     expect(
       (await snapshot.json()).workspaces.map(
         (client: { id: string }) => client.id,
       ),
     ).toEqual(["studio"]);
-    await denied(await member.request.get("/api/crm?workspace=harbor"));
-    await denied(await member.request.get("/api/team?workspace=studio"));
     await denied(
-      await member.request.get("/api/integrations?workspace=studio"),
+      await member.request.get("/api/crm?workspace=harbor", { headers }),
+    );
+    await denied(
+      await member.request.get("/api/team?workspace=studio", { headers }),
+    );
+    await denied(
+      await member.request.get("/api/integrations?workspace=studio", {
+        headers,
+      }),
     );
     const submit = () =>
       member.request.post(studio, {
-        headers: { Origin: new URL(member.url()).origin },
+        headers,
         data: { name: "Member edit", title: "Test enquiry" },
       });
     await denied(await submit());
@@ -127,9 +135,13 @@ test("an invite grants access to one client, promotion enables edits and revocat
     await member.reload();
     await expect(button(member, "Add contact")).toBeVisible();
     expect((await submit()).status()).toBe(201);
-    await denied(await member.request.get("/api/team?workspace=studio"));
     await denied(
-      await member.request.get("/api/integrations?workspace=studio"),
+      await member.request.get("/api/team?workspace=studio", { headers }),
+    );
+    await denied(
+      await member.request.get("/api/integrations?workspace=studio", {
+        headers,
+      }),
     );
     await member.reload();
     await button(member, "Contacts").click();
@@ -167,7 +179,7 @@ test("an invite grants access to one client, promotion enables edits and revocat
     );
     // Check access using the same logged-in session before navigating away.
     await denied(await submit());
-    await denied(await member.request.get(studio));
+    await denied(await member.request.get(studio, { headers }));
     await member.reload();
     await expect(noAccess).toBeVisible();
     await expect(member.getByText("Member edit", { exact: true })).toHaveCount(

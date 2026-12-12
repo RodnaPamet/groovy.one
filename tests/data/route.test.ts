@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -85,7 +86,7 @@ test("route-level client isolation and recovery from failed transactions", async
   });
 
   const token = await registerOwner(store, dir);
-  const signedIn = { ...headers, cookie: "groovy_session=" + token };
+  const signedIn = { ...headers, ...sessionHeaders("groovy_session=" + token) };
   const read = (client: string) => GET(new Request(endpoint + client, { headers: signedIn }));
   const create = (client: string, data: unknown) =>
     POST(new Request(endpoint + client, { method: "POST", headers: signedIn, body: JSON.stringify(data) }));

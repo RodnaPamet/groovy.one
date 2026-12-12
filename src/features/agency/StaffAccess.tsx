@@ -6,7 +6,11 @@ import { Button } from "@inflect/ui/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import Code from "@/features/access/Code";
-import { request, messageFor, AccessError } from "@/features/access/request";
+import {
+  useSessionRequest,
+  messageFor,
+  AccessError,
+} from "@/features/access/request";
 import type {
   Agency,
   Assignment,
@@ -62,6 +66,7 @@ function StaffPanel({
   close: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const request = useSessionRequest();
   const [roster, setRoster] = useState<StaffRoster>();
   const [screen, setScreen] = useState<Screen>("list");
   const [error, setError] = useState("");
@@ -92,7 +97,10 @@ function StaffPanel({
       })
       .catch((reason) => {
         if (controller.signal.aborted) return;
-        if (reason instanceof AccessError && reason.status === 401)
+        if (
+          reason instanceof AccessError &&
+          (reason.status === 401 || reason.status === 403)
+        )
           notify.current();
         else setError(messageFor(reason));
       });
@@ -100,7 +108,7 @@ function StaffPanel({
       controller.abort();
       pending.current?.abort();
     };
-  }, [agency.id, reload]);
+  }, [agency.id, reload, request]);
 
   useEffect(() => {
     panel.current?.focus();

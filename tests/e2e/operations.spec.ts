@@ -1,3 +1,4 @@
+import { sessionHeaders } from "./session-headers";
 import { test, expect } from "@playwright/test";
 
 test("operations displays client events without contact text on phone and desktop", async ({
@@ -6,7 +7,7 @@ test("operations displays client events without contact text on phone and deskto
   await page.goto("/?workspace=studio");
   const name = "Ops Canary";
   const created = await page.request.post("/api/crm?workspace=studio", {
-    headers: { Origin: new URL(page.url()).origin },
+    headers: await sessionHeaders(page),
     data: { name },
   });
   expect(created.status()).toBe(201);

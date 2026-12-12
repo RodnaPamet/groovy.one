@@ -5,7 +5,11 @@ import { ArrowRight, Building2, Plus, Search } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
-import { AccessError, messageFor, request } from "@/features/access/request";
+import {
+  AccessError,
+  messageFor,
+  useSessionRequest,
+} from "@/features/access/request";
 import { initials } from "@/features/crm/records";
 import type { Session } from "@/server/types";
 import StaffAccess from "./StaffAccess";
@@ -29,6 +33,7 @@ export default function Portfolio({
   change,
   onDenied,
 }: PortfolioProps) {
+  const request = useSessionRequest();
   const { workspaces, agencies } = session;
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<Draft["action"] | null>(null);
