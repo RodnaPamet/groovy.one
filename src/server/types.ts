@@ -30,3 +30,18 @@ export type ContactInput = Pick<Contact, "name"> &
   Partial<Pick<Opportunity, "title" | "value" | "stageId">>;
 
 export type ContactUpdate = Pick<Contact, "id" | "version"> & Partial<ContactInput>;
+
+export type Assignment = { workspaceId: string; role: "editor" | "viewer" };
+export type StaffMember = {
+  id: string;
+  revision: number;
+  email: string;
+  status: "active" | "pending" | "expired" | "revoked";
+  assignments: Assignment[];
+  direct: { workspaceId: string; role: Workspace["role"] }[];
+};
+export type StaffRoster = {
+  clients: { id: string; name: string }[];
+  staff: StaffMember[];
+  code?: string;
+};

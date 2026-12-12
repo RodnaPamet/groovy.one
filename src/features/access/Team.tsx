@@ -16,7 +16,8 @@ type Member = {
   role: Role | "admin";
   status: "active" | "pending" | "expired" | "revoked";
 };
-type TeamData = { members: Member[]; code?: string };
+type StaffGrant = Pick<Member, "id" | "email" | "role">;
+type TeamData = { members: Member[]; assigned: StaffGrant[]; code?: string };
 type TeamProps = {
   workspaceId: string;
   workspaceName: string;
@@ -38,6 +39,7 @@ export default function Team(props: TeamProps) {
 
 function Roster({ workspaceId, workspaceName, onDenied }: TeamProps) {
   const url = "/api/team?workspace=" + encodeURIComponent(workspaceId);
+  const [assigned, setAssigned] = useState<StaffGrant[]>([]);
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -52,8 +54,11 @@ function Roster({ workspaceId, workspaceName, onDenied }: TeamProps) {
   useEffect(() => {
     const controller = new AbortController();
     request<TeamData>(url, undefined, controller.signal)
-      .then(({ members }) => {
-        if (!controller.signal.aborted) setMembers(members);
+      .then(({ members, assigned }) => {
+        if (!controller.signal.aborted) {
+          setMembers(members);
+          setAssigned(assigned);
+        }
       })
       .catch((reason) => {
         if (controller.signal.aborted) return;
@@ -151,14 +156,33 @@ function Roster({ workspaceId, workspaceName, onDenied }: TeamProps) {
           </ul>
         )}
       </section>
+      {assigned.length > 0 && (
+        <section aria-label="Agency assignments" className={styles.agency}>
+          <h2>Agency assignments</h2>
+          <p>
+            These roles are separate from direct invitations above. Agency
+            owners can edit them under Clients → Staff access. The higher role
+            applies.
+          </p>
+          <ul className="crm-panel">
+            {assigned.map((person) => (
+              <li key={person.id}>
+                <strong>{person.email}</strong>
+                <span className={styles.role}>{person.role}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {selected && (
         <AccessSheet
           url={url}
           workspaceName={workspaceName}
           member={selected === "invite" ? null : selected}
           onDenied={onDenied}
-          onChange={(members, notice) => {
+          onChange={({ members, assigned }, notice) => {
             setMembers(members);
+            setAssigned(assigned);
             setNotice(notice);
           }}
           close={() => {
@@ -194,7 +218,7 @@ function AccessSheet({
   workspaceName: string;
   member: Member | null;
   onDenied: () => void;
-  onChange: (members: Member[], notice: string) => void;
+  onChange: (team: TeamData, notice: string) => void;
   close: () => void;
 }) {
   const [role, setRole] = useState<Role>(
@@ -239,16 +263,16 @@ function AccessSheet({
     try {
       const result = await request<TeamData>(url, body);
       if (result.code) {
-        onChange(result.members, "");
+        onChange(result, "");
         setInvitation({ code: result.code, email });
       } else {
         const description = {
           invite: "Granted access to ",
           role: "Updated the role for ",
-          revoke: "Revoked access for ",
+          revoke: "Revoked direct access for ",
           restore: "Restored access for ",
         };
-        onChange(result.members, description[body.action] + email + ".");
+        onChange(result, description[body.action] + email + ".");
         close();
       }
     } catch (reason) {
@@ -339,7 +363,7 @@ function AccessSheet({
               {confirmation ? (
                 <p className={styles.instructions}>
                   {confirmation === "revoke"
-                    ? "This person will lose access to this workspace and any invitation code will stop working."
+                    ? "This removes direct access and cancels any direct invitation. Separate agency assignments will still apply."
                     : confirmation === "restore"
                       ? "This person will regain their previous role. If they haven’t registered, you’ll get a new code to share."
                       : "Replace the previous invitation with a new one for the " +
