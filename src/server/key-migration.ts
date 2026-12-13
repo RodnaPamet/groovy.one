@@ -1,3 +1,11 @@
+import {
+  phoneIndex,
+  verifyPhoneIndex,
+  indexes,
+  openItem,
+  coordinates,
+  type Row,
+} from "./record-values";
 import { verifyKey } from "./key-binding";
 import {
   verifyEmailIndex,
@@ -17,10 +25,11 @@ const contactFields = [
   "source",
   "notes",
 ] as const;
-type Contact = { id: string; email_index: Uint8Array | null } & Record<
-  `${(typeof contactFields)[number]}_enc`,
-  Uint8Array
->;
+type Contact = {
+  phone_index: Uint8Array | null;
+  id: string;
+  email_index: Uint8Array | null;
+} & Record<`${(typeof contactFields)[number]}_enc`, Uint8Array>;
 
 // The offline upgrade holds exclusive locks. Bound memory while retaining
 // a single rollback point for the key inventory, ciphertext and lookup index.
@@ -57,13 +66,33 @@ async function active(
   };
 }
 
+export async function backfillPhones(tx: Transaction, root: Buffer) {
+  const { rows } = await tx.query<{ workspace_id: string }>(
+    "SELECT workspace_id FROM crm.workspace",
+  );
+  for (const { workspace_id: id } of rows) {
+    const crypto = await loadWorkspaceKey(tx, root, id, "records");
+    for await (const row of batches<Contact>(
+      tx,
+      "SELECT id,phone_enc FROM crm.contact WHERE workspace_id=$1",
+      id,
+    )) {
+      const phone = crypto.open(row.id, "contact.phone", row.phone_enc);
+      await tx.query(
+        "UPDATE crm.contact SET phone_index=$3 WHERE workspace_id=$1 AND id=$2",
+        [id, row.id, phoneIndex(crypto, phone)],
+      );
+    }
+  }
+}
+
 // A read-only second pass authenticates every stored value and lookup digest.
 // Migration 009 predates Runway. Only rotation visits the task table.
 async function walk(
   tx: Transaction,
   id: string,
   source: Keys,
-  includeTasks: boolean,
+  currentSchema: boolean,
   target?: Keys,
 ) {
   let checked = 0;
@@ -75,20 +104,26 @@ async function walk(
   )) {
     const email = old.open(row.id, "contact.email", row.email_enc);
     verifyEmailIndex(old, email, row.email_index);
+    const phone = old.open(row.id, "contact.phone", row.phone_enc);
+    if (currentSchema) verifyPhoneIndex(old, phone, row.phone_index);
     const fields = contactFields.map((field) => {
       const label = "contact." + field;
       const value =
         field === "email"
           ? email
-          : old.open(row.id, label, row[`${field}_enc`]);
+          : field === "phone"
+            ? phone
+            : old.open(row.id, label, row[`${field}_enc`]);
       return target?.records.seal(row.id, label, value);
     });
     checked++;
     if (!target) continue;
+    const params = [id, row.id, ...fields, target.records.emailIndex(email)];
+    if (currentSchema) params.push(phoneIndex(target.records, phone));
     await tx.query(
       `UPDATE crm.contact SET name_enc=$3,email_enc=$4,phone_enc=$5,company_enc=$6,
-      owner_enc=$7,source_enc=$8,notes_enc=$9,email_index=$10 WHERE workspace_id=$1 AND id=$2`,
-      [id, row.id, ...fields, target.records.emailIndex(email)],
+      owner_enc=$7,source_enc=$8,notes_enc=$9,email_index=$10${currentSchema ? ",phone_index=$11" : ""} WHERE workspace_id=$1 AND id=$2`,
+      params,
     );
   }
   for await (const row of batches<{ id: string; title_enc: Uint8Array }>(
@@ -149,7 +184,42 @@ async function walk(
         [id, row.provider, config, credentials],
       );
   }
-  if (includeTasks) {
+  if (currentSchema) {
+    for await (const row of batches<{ id: string; name_enc: Uint8Array }>(
+      tx,
+      "SELECT id,name_enc FROM crm.company WHERE workspace_id=$1",
+      id,
+    )) {
+      const name = old.open(row.id, "company.name", row.name_enc);
+      checked++;
+      if (target)
+        await tx.query(
+          "UPDATE crm.company SET name_enc=$3 WHERE workspace_id=$1 AND id=$2",
+          [id, row.id, target.records.seal(row.id, "company.name", name)],
+        );
+    }
+    for await (const row of batches<Row>(
+      tx,
+      "SELECT * FROM crm.record_item WHERE workspace_id=$1",
+      id,
+    )) {
+      const item = openItem(old, row);
+      checked++;
+      if (target)
+        await tx.query(
+          "UPDATE crm.record_item SET payload_enc=$3,label_index=$4,value_index=$5 WHERE workspace_id=$1 AND id=$2",
+          [
+            id,
+            row.id,
+            target.records.seal(
+              coordinates(row),
+              "record.payload",
+              JSON.stringify(item),
+            ),
+            ...indexes(target.records, item),
+          ],
+        );
+    }
     for await (const row of batches<{ id: string; task_enc: Uint8Array }>(
       tx,
       "SELECT slot AS id,task_enc FROM crm.runway_render WHERE workspace_id=$1 AND task_enc IS NOT NULL",
@@ -185,7 +255,7 @@ export async function rotateWorkspace(
   expected: number,
 ) {
   await tx.exec(`LOCK TABLE crm.workspace_key, crm.contact, crm.opportunity,
-    crm.integration, crm.runway_render, iam.support_grant, jobs.outbox
+    crm.integration, crm.runway_render, iam.support_grant, jobs.outbox, crm.company, crm.record_item
     IN ACCESS EXCLUSIVE MODE NOWAIT`);
   await verifyKey(tx, root, true);
   const old = await active(tx, root, id);
@@ -193,7 +263,7 @@ export async function rotateWorkspace(
     `UPDATE crm.workspace_key SET status='retired'
      WHERE workspace_id=$1 AND generation=$2 AND status='active'
        AND (SELECT count(*) FROM pg_trigger WHERE tgfoid='crm.check_generation()'::regprocedure
-         AND tgname='active_generation' AND tgenabled='O')=5 RETURNING purpose`,
+         AND tgname='active_generation' AND tgenabled='O')=7 RETURNING purpose`,
     [id, expected],
   );
   if (changed.rows.length !== 3)

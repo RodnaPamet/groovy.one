@@ -116,6 +116,23 @@ export async function rehearseRotation(
   const old = await loadWorkspaceKey(root, key, workspace, "records");
   const contact = await crmRepository(root, workspace, old).findByEmail(email);
   assert.ok(contact);
+  await store.manage(token, workspace, "records", {
+    action: "add",
+    contactId: contact.id,
+    companyName: "Rotation company",
+    item: { kind: "link", role: "Billing" },
+  });
+  const field = {
+    kind: "field",
+    name: "Contract balance",
+    value: 0,
+    restricted: true,
+  };
+  await store.manage(token, workspace, "records", {
+    action: "add",
+    contactId: contact.id,
+    item: field,
+  });
   const rotate = (tx: Transaction) => rotateWorkspace(tx, key, workspace, 1);
   const other = await root.query(
     "SELECT wrapped FROM crm.workspace_key WHERE workspace_id<>'studio' ORDER BY workspace_id,purpose",
@@ -222,6 +239,12 @@ export async function rehearseRotation(
     /Unexpected active generation/,
   );
   await verifyCurrent(root, key);
+  const records = (await store.manage(token, workspace, "records", {
+    action: "search",
+    filter: field,
+  })) as { ids: string[]; companies: { name: string }[] };
+  assert.deepEqual(records.ids, [contact.id]);
+  assert.equal(records.companies[0].name, "Rotation company");
   assert.deepEqual(await store.execute(token, workspace, "GET"), before);
   await assert.rejects(
     inWorkspace(app, token, workspace, (tx) =>
@@ -247,6 +270,8 @@ export async function rehearseRotation(
   assert.ok(!JSON.stringify(checked).includes(secret));
   for (const [table, canaries] of [
     ["crm.contact", [email, "Rotation canary"]],
+    ["crm.record_item", ["Contract balance", "Billing"]],
+    ["crm.company", ["Rotation company"]],
     ["crm.integration", [secret, "demo-rotation-target"]],
     ["iam.support_grant", ["Ticket 175"]],
     ["crm.runway_render", [task]],

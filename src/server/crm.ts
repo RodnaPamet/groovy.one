@@ -1,3 +1,4 @@
+import { phoneIndex, verifyPhoneIndex } from "./record-values";
 import { randomUUID } from "node:crypto";
 import type { Transaction } from "./types";
 import { stages } from "./fixtures";
@@ -13,6 +14,7 @@ type ContactRow = {
   email_enc: Uint8Array;
   email_index: Uint8Array | null;
   phone_enc: Uint8Array;
+  phone_index: Uint8Array | null;
   company_enc: Uint8Array;
   owner_enc: Uint8Array;
   notes_enc: Uint8Array;
@@ -26,13 +28,15 @@ type ContactRow = {
 function decode(row: ContactRow, crypto: WorkspaceCrypto): Contact {
   const email = crypto.open(row.id, "contact.email", row.email_enc);
   verifyEmailIndex(crypto,email,row.email_index);
+  const phone = crypto.open(row.id, "contact.phone", row.phone_enc);
+  if (crypto.scoped) verifyPhoneIndex(crypto,phone,row.phone_index);
   return {
     id: row.id,
     version: row.version,
     createdAt: row.created_at.toISOString(),
     name: crypto.open(row.id, "contact.name", row.name_enc),
     email,
-    phone: crypto.open(row.id, "contact.phone", row.phone_enc),
+    phone,
     company: crypto.open(row.id, "contact.company", row.company_enc),
     owner: crypto.open(row.id, "contact.owner", row.owner_enc),
     source: crypto.open(row.id, "contact.source", row.source_enc),
@@ -51,6 +55,14 @@ const selectContact = `
   FROM crm.contact c JOIN crm.opportunity o
   ON c.workspace_id = o.workspace_id AND c.id = o.contact_id
   WHERE c.workspace_id = $1`;
+
+export async function pageContacts(tx: Transaction, workspaceId: string, crypto: WorkspaceCrypto, ids: string[]) {
+  const { rows } = await tx.query<ContactRow>(
+    selectContact + " AND c.id=ANY($2::uuid[]) ORDER BY c.created_at DESC,c.id DESC",
+    [workspaceId, ids],
+  );
+  return rows.map((row) => decode(row, crypto));
+}
 
 export function crmRepository(tx: Transaction, workspaceId: string, crypto: WorkspaceCrypto) {
   async function findByEmail(email: string) {
@@ -123,6 +135,10 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
         INSERT INTO crm.opportunity (workspace_id, id, stage_id, title_enc, value_cents, contact_id)
         VALUES ($1,$2,$3,$4,$5,$6)`, [...opportunity, id]);
     }
+    if (crypto.scoped) await tx.query(
+      "UPDATE crm.contact SET phone_index=$3 WHERE workspace_id=$1 AND id=$2",
+      [workspaceId,id,phoneIndex(crypto,input.phone ?? previous?.phone ?? "")],
+    );
     if (deal?.stageId !== stage) {
       await tx.query(`
         INSERT INTO crm.stage_change

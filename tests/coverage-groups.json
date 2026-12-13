@@ -1,10 +1,10 @@
 {
   "useCases": {
-    "sources": ["crm","identity","integrations","portfolio","runway","setup","staff","support","team"],
+    "sources": ["crm","identity","integrations","portfolio","records","runway","setup","staff","support","team"],
     "branches": 79, "functions": 81, "lines": 88, "statements": 87
   },
   "policies": {
-    "sources": ["validation","providers","protection","workspace-keys","key-binding"],
+    "sources": ["validation","record-values","providers","protection","workspace-keys","key-binding"],
     "branches": 86, "functions": 95, "lines": 93, "statements": 92
   },
   "events": {

@@ -1,10 +1,13 @@
 {
   "workspaceRecords": {
     "crm.contact": "company_enc email_enc name_enc notes_enc owner_enc phone_enc source_enc",
-    "crm.opportunity": "title_enc"
+    "crm.opportunity": "title_enc",
+    "crm.company": "name_enc",
+    "crm.record_item": "payload_enc"
   },
   "workspaceIndex": {
-    "crm.contact": "email_index"
+    "crm.contact": "email_index phone_index",
+    "crm.record_item": "label_index value_index"
   },
   "workspaceIntegration": {
     "crm.integration": "config_enc credentials_enc",
@@ -76,6 +79,8 @@
     "iam.throttle": "attempts until_at",
     "jobs.history": "attempt event_id failure generation recorded_at request_id sequence state workspace_id",
     "jobs.outbox": "actor_id attempts contact_id created_at due failure generation id kind lease opportunity_id request_id revision schema_version state workspace_id",
-    "jobs.receipt": "consumer event_id finished_at workspace_id"
+    "jobs.receipt": "consumer event_id finished_at workspace_id",
+    "crm.company": "workspace_id id created_at",
+    "crm.record_item": "workspace_id id actor_id kind contact_id company_id restricted created_at"
   }
 }

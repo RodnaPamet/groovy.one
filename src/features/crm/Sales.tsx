@@ -1,3 +1,4 @@
+import { RecordSearch } from "./RecordPanels";
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
@@ -293,7 +294,15 @@ export function People({
   edit,
   stage,
   setStage,
-}: Props & { stage: string; setStage: (value: string) => void }) {
+  editing,
+  onDenied,
+}: Props & {
+  editing: boolean;
+  onDenied: () => void;
+  stage: string;
+  setStage: (value: string) => void;
+}) {
+  const [advanced, setAdvanced] = useState(false);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState("recent");
@@ -309,75 +318,101 @@ export function People({
   return (
     <Card density="none" className="crm-panel list-panel">
       <div className="crm-filters">
-        <label>
-          <Search size={16} />
-          <input
-            aria-label="Filter contacts"
-            placeholder="Search contacts…"
-            type="search"
-            value={query}
-            onChange={(e) => {
-              setPage(0);
-              setQuery(e.target.value);
-            }}
-          />
-        </label>
-        <select
-          aria-label="Filter by stage"
-          value={stage}
-          onChange={(e) => {
-            setPage(0);
-            setStage(e.target.value);
-          }}
+        {!advanced && (
+          <>
+            <label>
+              <Search size={16} />
+              <input
+                aria-label="Filter contacts"
+                placeholder="Search contacts…"
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setPage(0);
+                  setQuery(e.target.value);
+                }}
+              />
+            </label>
+            <select
+              aria-label="Filter by stage"
+              value={stage}
+              onChange={(e) => {
+                setPage(0);
+                setStage(e.target.value);
+              }}
+            >
+              <option value="">All stages</option>
+              {data.stages.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Sort contacts"
+              value={sort}
+              onChange={(e) => {
+                setPage(0);
+                setSort(e.target.value);
+              }}
+            >
+              <option value="recent">Newest first</option>
+              <option value="name">Name A–Z</option>
+              <option value="value">Highest value</option>
+            </select>
+          </>
+        )}
+        <Button
+          type="button"
+          variant="secondary"
+          aria-expanded={advanced}
+          onClick={() => setAdvanced(!advanced)}
         >
-          <option value="">All stages</option>
-          {data.stages.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Sort contacts"
-          value={sort}
-          onChange={(e) => {
-            setPage(0);
-            setSort(e.target.value);
-          }}
-        >
-          <option value="recent">Newest first</option>
-          <option value="name">Name A–Z</option>
-          <option value="value">Highest value</option>
-        </select>
+          {advanced ? "Back to contacts" : "Advanced filters"}
+        </Button>
       </div>
-      {last > 0 && (
-        <nav className="contact-pages" aria-label="Contact pages">
-          <span aria-live="polite">
-            {start + 1}–{Math.min(start + pageSize, rows.length)} of{" "}
-            {rows.length}
-          </span>
-          <Button
-            variant="secondary"
-            disabled={!current}
-            onClick={() => setPage(current - 1)}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={current === last}
-            onClick={() => setPage(current + 1)}
-          >
-            Next
-          </Button>
-        </nav>
+      {advanced ? (
+        <RecordSearch
+          workspace={data.workspaces.find((w) => w.id === data.workspaceId)!}
+          onDenied={onDenied}
+          editing={editing}
+        >
+          {(contacts) => (
+            <List rows={contacts} stages={data.stages} edit={edit} detail />
+          )}
+        </RecordSearch>
+      ) : (
+        <>
+          {last > 0 && (
+            <nav className="contact-pages" aria-label="Contact pages">
+              <span aria-live="polite">
+                {start + 1}–{Math.min(start + pageSize, rows.length)} of{" "}
+                {rows.length}
+              </span>
+              <Button
+                variant="secondary"
+                disabled={!current}
+                onClick={() => setPage(current - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={current === last}
+                onClick={() => setPage(current + 1)}
+              >
+                Next
+              </Button>
+            </nav>
+          )}
+          <List
+            rows={rows.slice(start, start + pageSize)}
+            stages={data.stages}
+            edit={edit}
+            detail
+          />
+        </>
       )}
-      <List
-        rows={rows.slice(start, start + pageSize)}
-        stages={data.stages}
-        edit={edit}
-        detail
-      />
     </Card>
   );
 }

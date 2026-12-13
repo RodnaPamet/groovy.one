@@ -1,0 +1,108 @@
+.switch,
+.tools,
+.view,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.switch {
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+}
+.switch button,
+.view button {
+  min-height: 38px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 580;
+  color: var(--dim);
+  border-radius: 9px;
+}
+.switch button[aria-pressed="true"],
+.view {
+  background: var(--brand-subtle);
+  color: var(--accent);
+}
+.switch button:hover,
+.view button:hover {
+  color: var(--ink);
+}
+.detail,
+.filters {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.filters {
+  padding: 0 16px 16px;
+}
+.search {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  align-items: end;
+}
+.tools {
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--dim);
+}
+.tools > span:first-child:not(.view) {
+  margin-right: auto;
+}
+.view {
+  border-radius: 9px;
+  gap: 0;
+  max-width: 100%;
+}
+.view button {
+  color: inherit;
+}
+.detail h3 {
+  font-weight: 650;
+  margin-top: 5px;
+}
+.detail p {
+  font-size: 13px;
+}
+.add {
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 14px;
+  gap: 10px;
+}
+.row {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  gap: 12px;
+}
+.row svg {
+  color: var(--dim);
+  flex: none;
+}
+.row > div {
+  flex: 1;
+  white-space: pre-wrap;
+  min-width: 0;
+}
+.row small {
+  display: block;
+  font-size: 12px;
+  color: var(--dim);
+  margin-bottom: 2px;
+}
+@media (pointer: coarse) {
+  .switch button,
+  .tools button,
+  .detail button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .tools input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
