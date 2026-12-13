@@ -1,0 +1,1061 @@
+{
+  "tool": "rea-agents@7.1.0",
+  "method": "See marketing-research.md. Public documentation text only in an isolated local page. Static package selections only. AX node IDs are capture-local.",
+  "products": {
+    "Marketo Engage": {
+      "pages": {
+        "mk": {
+          "url": "https://experienceleague.adobe.com/en/docs/marketo/using/product-docs/core-marketo-concepts/smart-campaigns/understanding-smart-campaigns",
+          "source_sha256": "7fd64639a8e15611b10f1b303f1a34fd1f7120ab38aacf0a2ec4e02672c8b7f1",
+          "text_page_sha256": "db13fd1c443ad36baa5e18753a38dc8cfab481a44c5280660b5176fc96246aa0",
+          "evidence_id": "ev_bb289a3e912154539d7e8ba000c71306819c1e6870f34c9829531ddd6f36d38e",
+          "node_count": 51,
+          "signals": [
+            {
+              "node": 23,
+              "text_sha256": "4dfaede873471f680e4487c966ef4f3097ab9d63046c5e01cf8e9e74a2522f42",
+              "locator": "The Smart Campaign has 3"
+            },
+            {
+              "node": 27,
+              "text_sha256": "71083198d85f04e842e57222bed57299a0041811803840ba3981c684f31977fd",
+              "locator": "The Smart List is how"
+            },
+            {
+              "node": 33,
+              "text_sha256": "be775ff1867c2be2c63cf40cbbeafa6b8018fc32f38009662fa25d2ed0aa6479",
+              "locator": "The flow includes the steps"
+            },
+            {
+              "node": 37,
+              "text_sha256": "39312464adbd9cbd66ff86ea59fa3b2a1a58ec4bb48aaf55e28f97897552eb35",
+              "locator": "Finally, this controls when you"
+            }
+          ]
+        },
+        "mk2": {
+          "url": "https://business.adobe.com/products/marketo",
+          "source_sha256": "9d064d2455e9e6b6122939111b58a58fbd6d61ff3f0012a7da666ad59e929e2c",
+          "text_page_sha256": "2855ac85fd4afbd91880a20c163c4d9d40354fed49f2ae729e18ce0185f84824",
+          "evidence_id": "ev_b759801310c6db21474797bd84438568ffad6b69c3573de3694ad695808d61ca",
+          "node_count": 665,
+          "signals": [
+            {
+              "node": 124,
+              "text_sha256": "6bb57b7c05beb83e9f35ea0409f895bcb37e800ebbb461069fd80a66c76e0e23",
+              "locator": "Clone successful campaigns and assets"
+            },
+            {
+              "node": 127,
+              "text_sha256": "f7221e57fbee79c27d855a3a91e675948127261598e2bfcb639cb25afadc91da",
+              "locator": "Automatically update field values and"
+            },
+            {
+              "node": 157,
+              "text_sha256": "430e1458b6fd24ec8cab9d54d239526da3cb1d7300c08a6baa8f5317a8f9825a",
+              "locator": "Test content variations and apply"
+            },
+            {
+              "node": 163,
+              "text_sha256": "34ad9d6b62e548e7f7036f9e2f893819722008bf4513e0a7e5a904bef18d0a7d",
+              "locator": "Align marketing and sales teams"
+            },
+            {
+              "node": 172,
+              "text_sha256": "ffa54b4415d1089752ef422b3aa98c140bca5691a3d2cdedf47db8c5e1824059",
+              "locator": "Deliver buyer engagement data directly"
+            },
+            {
+              "node": 181,
+              "text_sha256": "3d0da73043a0407da7d39547420e5e68192c001fad23ebbd50366b49a7c86593",
+              "locator": "Out-of-the-box dashboards, customizable reporting, and"
+            }
+          ]
+        }
+      },
+      "javascript": {
+        "name": "node-marketo-rest",
+        "version": "0.12.2",
+        "source": "https://registry.npmjs.org/node-marketo-rest/-/node-marketo-rest-0.12.2.tgz",
+        "sha256": "c708b20adb4caeb6578ad67df523dd4a34bd294c3bb2c1ef778d04efc439cdc9",
+        "evidence": "ev_80f58d904e5f135cd35b96cbf035052a9caa5e44e695287e2b9fd05146a34ea2",
+        "statistics": {
+          "relevant_files": 40,
+          "nested_asar_containers": 0,
+          "text_bytes_read": 2541,
+          "invalid_utf8_files": 0,
+          "parsed_javascript_files": 3,
+          "skipped_javascript_files": 0,
+          "visited_ast_nodes": 430,
+          "findings": 15,
+          "modules": 0,
+          "parse_failures": 0
+        },
+        "limitations": [
+          "Caller-selected source analysis leaves 37 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+          "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+          "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+          "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+          "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+          "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+          "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+        ],
+        "files": {
+          "lib/api/campaign.js": "5e12bd29eb095310dc479ae6600e3aa4264291e165b6be089209d7ef558a840b",
+          "lib/api/smartList.js": "227ce1a66da57a1720f58887030676bbe0952282fb17d89ffd19a3346bd16269",
+          "lib/api/activities.js": "9c09d991c92bb83bdfa7238a3dded1c535ae2f35ca22c9abecd600b85498ef64"
+        },
+        "functions": {
+          "lib/api/campaign.js": [
+            [
+              "request",
+              12,
+              32
+            ],
+            [
+              "getSmartCampaigns",
+              40,
+              46
+            ]
+          ],
+          "lib/api/smartList.js": [
+            [
+              "find",
+              12,
+              19
+            ]
+          ],
+          "lib/api/activities.js": [
+            [
+              "getActivityTypes",
+              9,
+              13
+            ]
+          ]
+        }
+      }
+    },
+    "Klaviyo": {
+      "pages": {
+        "kl": {
+          "url": "https://www.klaviyo.com/features/flows",
+          "source_sha256": "bbce4b91db1a01cf94f7f654f497d1909e2dc7ebec8f3ade5a1f394df218a1f8",
+          "text_page_sha256": "79f01ce68ba4cb40a5ad4547d8e1d66beeaa8dd209239e9d8d08025fd3e9e33d",
+          "evidence_id": "ev_5706d0d00b7c722e9a3f50241d9cf1d225c1b37a7bf7e292274a4e771c862bdf",
+          "node_count": 499,
+          "signals": [
+            {
+              "node": 490,
+              "text_sha256": "e78e74b44d8d392ba40719eb2b0b976697001eb4d00e76f6c4894644738def8a",
+              "locator": "Build cross-channel experiences with email"
+            },
+            {
+              "node": 507,
+              "text_sha256": "7c3450d6ff479a610841fcebbf66c94cb2abb6e38d56bab25d539f3fb7cf2700",
+              "locator": "Send subscribers a heads-up when"
+            },
+            {
+              "node": 527,
+              "text_sha256": "d662cdb6738b24acf265ded578116ae16809218e06009a5a34ea18c6fb592377",
+              "locator": "Create custom flows that trigger"
+            },
+            {
+              "node": 602,
+              "text_sha256": "2cdfe83ecaacab26c66154fdca0501ca4a2146adaf8a0e4bf7972ddb928a086d",
+              "locator": "View key flow performance metrics"
+            },
+            {
+              "node": 606,
+              "text_sha256": "0a9ed27e4da757e184d075b6ed0c8b3525d5f8e3528e943a42c4d0c028fc8585",
+              "locator": "Improve your results by testing"
+            },
+            {
+              "node": 702,
+              "text_sha256": "e4aa59f1a0d37ae757f06f36346b965d971450962cfa0509d175847225a4b2fd",
+              "locator": "Conditional splits let you shape"
+            },
+            {
+              "node": 722,
+              "text_sha256": "de2a45138fd98c01b16e8450d83fa963fd743fbd505900189e62025f883ae2d0",
+              "locator": "Trigger splits tailor each recipient’s"
+            }
+          ]
+        },
+        "kl2": {
+          "url": "https://www.klaviyo.com/features/segmentation",
+          "source_sha256": "98c6a45c6a5c64b1218aadb85b020dd1ebe7f25dafa7d15b0f65997f4625be06",
+          "text_page_sha256": "7700557a457ed45b00cd778037fd6cf8622c5d302a59b37dc6ba7c8e21d26b31",
+          "evidence_id": "ev_2b226fc64b9d1dd3ff4ab6363d7f32cb3b015dc03fe5ddd4e35afa8fce1eda24",
+          "node_count": 140,
+          "signals": [
+            {
+              "node": 801,
+              "text_sha256": "f4d46b3bc3228718aae6ee52dd6ed02f17cbe238118a7bf654f5aafddf2164d2",
+              "locator": "Segments update in real-time so"
+            },
+            {
+              "node": 817,
+              "text_sha256": "c0ee920251d23e9577862c123a9cab7e833ba27a765e14cf17eb08332330dbeb",
+              "locator": "Pick up the pace with"
+            },
+            {
+              "node": 839,
+              "text_sha256": "c0c81019e90a71d71fad0832aa71efc2d038cec08c8071da9965b4e19e32166b",
+              "locator": "Ruffwear uses RFM segmentation to"
+            }
+          ]
+        },
+        "kl3": {
+          "url": "https://help.klaviyo.com/hc/en-us/articles/115002779311",
+          "source_sha256": "1fb7ec2fec5fae2c39e24e4c5004a127957c807b970735279ea6be4e1b460289",
+          "text_page_sha256": "a4ca22d0aa5f1a83328000bc5f79fa82c5afcf42115aa51497092b65b6989470",
+          "evidence_id": "ev_386e2375552149318eb6d3730af7c2ec57d3902ff2f791cbd051f10ddc99acf9",
+          "node_count": 702,
+          "signals": [
+            {
+              "node": 909,
+              "text_sha256": "b1d1e112a5e84793146a9d72d74468e5aa7fe46b18edd2f53b99c4cb710baa8a",
+              "locator": "Learn about Smart Sending, which"
+            },
+            {
+              "node": 942,
+              "text_sha256": "ff9b41c24b92266b3793c8275a7fc96534857a8acc363b3649508452dad6cdaf",
+              "locator": "Smart Sending only applies to"
+            },
+            {
+              "node": 944,
+              "text_sha256": "534895b599f304ce6c389dabaa60340c1166bae92f12dba13c20a3a603579b71",
+              "locator": "Think of Smart Sending like"
+            },
+            {
+              "node": 953,
+              "text_sha256": "a0353f9cabf656227eab41dfd300f50c1155bb127e1e926047a53682c0419ad6",
+              "locator": "Does not include those skipped"
+            },
+            {
+              "node": 956,
+              "text_sha256": "4ad1563d534cdcd18384d45967c4ac4edaefa54da96c71fc1356f0d8fba99d99",
+              "locator": "The timer is specific to"
+            }
+          ]
+        }
+      },
+      "javascript": {
+        "name": "klaviyo-api",
+        "version": "24.0.0",
+        "source": "https://registry.npmjs.org/klaviyo-api/-/klaviyo-api-24.0.0.tgz",
+        "sha256": "ff989b709cbcb133f9b5d2e36ad290639b149396f3411ab29bbbcbe822043e6f",
+        "evidence": "ev_23b792f60a57f9db5c7e2a6e7d76037897d526919707e0be69d3a436402db673",
+        "statistics": {
+          "relevant_files": 2373,
+          "nested_asar_containers": 0,
+          "text_bytes_read": 191474,
+          "invalid_utf8_files": 0,
+          "parsed_javascript_files": 2,
+          "skipped_javascript_files": 0,
+          "visited_ast_nodes": 9555,
+          "findings": 28,
+          "modules": 0,
+          "parse_failures": 0
+        },
+        "limitations": [
+          "Caller-selected source analysis leaves 2371 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+          "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+          "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+          "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+          "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+          "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+          "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+        ],
+        "files": {
+          "dist/api/flowsApi.js": "b81564cc8be125635b4db246d09ad4718dae7ab32337f9eca195e42778881988",
+          "dist/api/segmentsApi.js": "22baa0be5d93871700589d1f7035e98200510f0deb067df930a095a826a920bf"
+        },
+        "functions": {
+          "dist/api/flowsApi.js": [
+            [
+              "createFlow",
+              58,
+              107
+            ],
+            [
+              "getActionsForFlow",
+              430,
+              488
+            ],
+            [
+              "getMessageIdsForFlowAction",
+              921,
+              976
+            ]
+          ],
+          "dist/api/segmentsApi.js": [
+            [
+              "createSegment",
+              58,
+              104
+            ],
+            [
+              "getProfilesForSegment",
+              325,
+              386
+            ]
+          ]
+        }
+      }
+    },
+    "HubSpot Marketing Hub": {
+      "pages": {
+        "hs": {
+          "url": "https://www.hubspot.com/products/marketing",
+          "source_sha256": "06cb57406a5e698923b232361981f759dc910c4068ccbedb6040dea2d7d2af23",
+          "text_page_sha256": "ebfecaa4ba2ea7fc39eb90ae9331af80adf60b424268b97eb8d1a6ad38d2bac0",
+          "evidence_id": "ev_696e9d8f6e7394f36c338023a44259271a3716505acfbd2dd6a3e7119d09d0eb",
+          "node_count": 437,
+          "signals": [
+            {
+              "node": 1342,
+              "text_sha256": "a1a9f7306540cebbbb5e0a8c3903dfbe5f3f10ecb1f2786162efca88de928fd4",
+              "locator": "The platform where your CRM,"
+            },
+            {
+              "node": 1366,
+              "text_sha256": "96fdb193273f101cdac143d8a69658e86045a41815406189ad969ab7e48354a9",
+              "locator": "Improve conversions by automatically shortening"
+            },
+            {
+              "node": 1372,
+              "text_sha256": "2e4366f8b9baee0827659e7d0928daeb9834be11452469e988958b6524fd002d",
+              "locator": "Audience Segments"
+            },
+            {
+              "node": 1392,
+              "text_sha256": "b69aeffb75be6ef4db1888d0a6dafa891a457a0a6f90472f0b607871329e1017",
+              "locator": "Automate manual email work and"
+            },
+            {
+              "node": 1412,
+              "text_sha256": "18f7fadb844a0a1b45107a90492f58d5f7370ee09c331b8ab3291f62082f5e62",
+              "locator": "Grow and convert demand from"
+            },
+            {
+              "node": 1428,
+              "text_sha256": "fd457164e2e8420243da8a090115675706cd95fca8e4289b8bd947f74d2277cd",
+              "locator": "Drive revenue with multi-touch attribution"
+            }
+          ]
+        },
+        "hs2": {
+          "url": "https://knowledge.hubspot.com/campaigns/create-campaigns",
+          "source_sha256": "e4acba0dcaacb6939ff8c5291c9b868c64e16cd4ae37b7009bf08b3bdff22539",
+          "text_page_sha256": "788e61b182910acbf9682acea9af7523d6ed2db7e05a30d60846667ea6030fd5",
+          "evidence_id": "ev_75f5d9787aae0475367ec6735746c23f969633f2973c46bb9b6cdd0be1e916f2",
+          "node_count": 356,
+          "signals": [
+            {
+              "node": 1683,
+              "text_sha256": "aa6e32bc36d54df5dcef17435fff3e42cca24f01568ead843b7d5ca5f042458f",
+              "locator": "Use the HubSpot campaigns tool"
+            },
+            {
+              "node": 1734,
+              "text_sha256": "ac516adebd67c632443f34c0b0b23eba4c4b4f2a60f2677f26be3ee6322a78c4",
+              "locator": "Currency code: select a currency"
+            },
+            {
+              "node": 1749,
+              "text_sha256": "949a20d2f04e743061cee36f96af8321d468322cd00c86517963cf5a9f76b933",
+              "locator": "After creating a campaign, you"
+            },
+            {
+              "node": 1801,
+              "text_sha256": "1824ffe9775a20ba97b2085ae88f68d383dfaff3fa98c817f5335aeb50889d37",
+              "locator": "You can also create tracking"
+            }
+          ]
+        },
+        "hs3": {
+          "url": "https://knowledge.hubspot.com/scoring/build-lead-scores",
+          "source_sha256": "819aa52edf81d73cad57b21d4a1f5ae325c52fdf1088faecaec65ec845c83c22",
+          "text_page_sha256": "719fcb5dccd5f60acadad8fd425dff55a5e08e8a78b3e9aa760afe484793a451",
+          "evidence_id": "ev_381e7d6bfa563bfedcb39cb75e4e0dce0f83bfc3301ec38dfa328b42a70b3397",
+          "node_count": 773,
+          "signals": [
+            {
+              "node": 1981,
+              "text_sha256": "64be36eae102a5c957e545740bd3ed2a439c59d937c62d0a5bc8b888decc1180",
+              "locator": "Event groups : available in"
+            },
+            {
+              "node": 1984,
+              "text_sha256": "f7e996e374741dc417907479b8017dcb77fa049a8b46c50f578adafa7db46828",
+              "locator": "Property groups : available in"
+            },
+            {
+              "node": 2076,
+              "text_sha256": "7a21864e331c947ba0c0b99729db09c96c2e8694b8bd650acecae80341c480f6",
+              "locator": "To set up score decay,"
+            },
+            {
+              "node": 2234,
+              "text_sha256": "e802f242f7ab21e9259f5ca5d81835e79fd4df6293f996439f74c6703b57d590",
+              "locator": "To view score distribution insights"
+            }
+          ]
+        },
+        "hs4": {
+          "url": "https://knowledge.hubspot.com/workflows/use-if-then-branches-in-workflows",
+          "source_sha256": "ed7f64af09a0950887090d9dc44c5175e2b6b1efe68eacfb0fa7ada304473984",
+          "text_page_sha256": "d43b6a26490b2f2835fc12b86c2ac61f43fffd0ad4d4c27ef3cf818ac5ee105e",
+          "evidence_id": "ev_ec014ff46e8c2ed1ec572d6c928520e62453360fa23c17cabb9867ab24b3d17c",
+          "node_count": 573,
+          "signals": [
+            {
+              "node": 91,
+              "text_sha256": "fc43ffd0a09ef13fd644bd4f0f797c38834ecc331fe0734185bcf6ae3291d3b2",
+              "locator": "Use branches in workflows to"
+            },
+            {
+              "node": 109,
+              "text_sha256": "549db0fc835df4e0175087aaef08636bde6cdceecea62aa0262446e999a8a82e",
+              "locator": "Records must match the branch"
+            }
+          ]
+        }
+      },
+      "javascript": {
+        "name": "@hubspot/api-client",
+        "version": "14.1.3",
+        "source": "https://registry.npmjs.org/@hubspot/api-client/-/api-client-14.1.3.tgz",
+        "sha256": "6e30c9e80937ac73baf695240445e690df88f6a2b2b857126ab1f54170cf052e",
+        "evidence": "ev_87bdf849f0117a3a9839450ee2762c89738ab88abb012932a22f31f68e9b9d4c",
+        "statistics": {
+          "relevant_files": 2760,
+          "nested_asar_containers": 0,
+          "text_bytes_read": 85511,
+          "invalid_utf8_files": 0,
+          "parsed_javascript_files": 2,
+          "skipped_javascript_files": 0,
+          "visited_ast_nodes": 10450,
+          "findings": 40,
+          "modules": 0,
+          "parse_failures": 0
+        },
+        "limitations": [
+          "Caller-selected source analysis leaves 2758 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+          "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+          "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+          "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+          "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+          "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+          "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+        ],
+        "files": {
+          "lib/codegen/marketing/emails/apis/MarketingEmailsApi.js": "92056fdae20d43b25b9c110b7eb50f93d15891f030d3900c5fc5e2ae45bb5faf",
+          "lib/codegen/marketing/forms/apis/FormsApi.js": "108e3e0b3ea82f71a64ce789e82ca49d36472284002e323e94d3b1e478078c32"
+        },
+        "functions": {
+          "lib/codegen/marketing/emails/apis/MarketingEmailsApi.js": [
+            [
+              "create",
+              73,
+              100
+            ],
+            [
+              "createAbTestVariation",
+              101,
+              128
+            ],
+            [
+              "getRevisionById",
+              292,
+              318
+            ],
+            [
+              "restoreDraftRevision",
+              397,
+              423
+            ]
+          ],
+          "lib/codegen/marketing/forms/apis/FormsApi.js": [
+            [
+              "create",
+              42,
+              69
+            ]
+          ]
+        }
+      }
+    },
+    "Aprimo": {
+      "pages": {
+        "ap": {
+          "url": "https://www.aprimo.com/",
+          "source_sha256": "aa0f210bad4645a9f862afb71b80671df8084bc6f22b188737953b41e36e695a",
+          "text_page_sha256": "2266caf6e0011ac926baf0545007953a9d5aa22689fbd5141d4e49898d1359ad",
+          "evidence_id": "ev_b603303b65538b17857459367117137873e2d1a959b6c635bdc3fc95b0eca24e",
+          "node_count": 441,
+          "signals": [
+            {
+              "node": 2303,
+              "text_sha256": "cfc4c16023627d4cf31f01230fbdddd89dd4b469e6156e046eb60a80f75fb9ab",
+              "locator": "Centralize your digital assets, govern"
+            },
+            {
+              "node": 2345,
+              "text_sha256": "1c894189801075c9ced086624f3807e3cd6ffceb57c5bc685fcb5d12f58e058a",
+              "locator": "Align marketing strategy, budgets, and"
+            }
+          ]
+        },
+        "ap2": {
+          "url": "https://www.aprimo.com/platform/productivity-management",
+          "source_sha256": "af23d16d02b78e5d3fac4cb171d968c67fbb5d590404dd12f0b6986c450cac78",
+          "text_page_sha256": "f600b0cbb24711c7ecdd31aa3a557ed7ee1e327966ff843c53af38d118e41e9f",
+          "evidence_id": "ev_db7ce239434a7fbb62b6d6d41ce4688a4ef51670bd21160455421c0d8c85fd22",
+          "node_count": 404,
+          "signals": [
+            {
+              "node": 2589,
+              "text_sha256": "caa71b0c47c46581e2d6da98691b51f785f7e839cb3f886757610f9ccc1d75a7",
+              "locator": "Plan resources, allocate work items"
+            },
+            {
+              "node": 2600,
+              "text_sha256": "d760ce6105f5882ff013e8531fbbc0517f3a844a06c9604ceeebe2b3b53257ac",
+              "locator": "Track assets across stages, review"
+            },
+            {
+              "node": 2607,
+              "text_sha256": "41bdbffd8987bf02b44996a1f9ddb2ad0630a7138b203bb97cf1dd72d95c51ce",
+              "locator": "Streamline your intake process through"
+            },
+            {
+              "node": 2613,
+              "text_sha256": "9562a17e70da04a1daf6d41f5d3bb1b5e8294f31e627ea250467eb94b2f063d4",
+              "locator": "Get a single, integrated view"
+            },
+            {
+              "node": 2621,
+              "text_sha256": "5201195ebbca6876abdfe69368641a865308cf6f15b297e52cfd605f0f0758ee",
+              "locator": "AI automatically detects errors, brand"
+            },
+            {
+              "node": 2625,
+              "text_sha256": "81b0f005554ab8a0ed77f6d4e63d0ba2b001669c0d94f3275573a1e4c3618a0a",
+              "locator": "See your team’s workload in"
+            }
+          ]
+        }
+      },
+      "javascript": {
+        "name": "aprimo-js",
+        "version": "4.0.0",
+        "source": "https://registry.npmjs.org/aprimo-js/-/aprimo-js-4.0.0.tgz",
+        "sha256": "26aef05fae2c80f627cb805b20258290faeced00b847d9fe32ba3d61f0318a42",
+        "evidence": "ev_a12fbd326858bbf62bba9e9f830625dfcc2194d1303e1c801155eaa7a8861cd6",
+        "statistics": {
+          "relevant_files": 11,
+          "nested_asar_containers": 0,
+          "text_bytes_read": 182060,
+          "invalid_utf8_files": 0,
+          "parsed_javascript_files": 2,
+          "skipped_javascript_files": 0,
+          "visited_ast_nodes": 14920,
+          "findings": 102,
+          "modules": 0,
+          "parse_failures": 0
+        },
+        "limitations": [
+          "Caller-selected source analysis leaves 9 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+          "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+          "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+          "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+          "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+          "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+          "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+        ],
+        "files": {
+          "dist/index.js": "0fdfb17b8e072cd38faef1f6f2f26eadc279a14c75ae0ca3a505a33ae93c4f7f",
+          "dist/content-selector.js": "06e2b786441374ab721f9fef0565fcb5ca8d5d90d2f8589df38f3267395d6da4"
+        },
+        "functions": {
+          "dist/index.js": [
+            [
+              "updateDownloadPermissions",
+              1293,
+              1298
+            ],
+            [
+              "renditions",
+              3112,
+              3129
+            ],
+            [
+              "annotations",
+              3698,
+              3730
+            ],
+            [
+              "getProjectRoleMembers",
+              4584,
+              4588
+            ],
+            [
+              "getDocumentVersions",
+              4779,
+              4783
+            ]
+          ],
+          "dist/content-selector.js": []
+        }
+      }
+    },
+    "Uptempo": {
+      "pages": {
+        "up4": {
+          "url": "https://www.uptempo.io/platform/",
+          "source_sha256": "08f148379c0b353d10931142fbc7d6002a174609d8b1602acf1b14e940a67b7e",
+          "text_page_sha256": "34ede240817da98a044bfdff7e1573b48a6c428bfc3196fc8c6d07656f89ff18",
+          "evidence_id": "ev_5beaeb51c71c60b730f703e347e15c6c67c3fd4a6937bc32cefa6c78182e75a5",
+          "node_count": 174,
+          "signals": [
+            {
+              "node": 22,
+              "text_sha256": "c89af8e51ec198252c35745abc36ddb25b218d2e41fe623b929ef2df529eb736",
+              "locator": "Plan, budget, spend, and performance"
+            },
+            {
+              "node": 30,
+              "text_sha256": "50a6645968e1cc46455afd53d6c4191b63dd65b7642b438a9db34c418f0744b0",
+              "locator": "Scenario planning, anomaly detection, and"
+            },
+            {
+              "node": 42,
+              "text_sha256": "b5f824cdd323cdd6ff305a9df1f0210d5a77788cb6fc9092150572d1105f1c8e",
+              "locator": "Tie spend to strategy, control"
+            },
+            {
+              "node": 46,
+              "text_sha256": "e129d8db7efbc8db2020fd072b343a7333592a7a385b1190c6cb363433210fd7",
+              "locator": "Bring OKRs, budgets, and activities"
+            },
+            {
+              "node": 64,
+              "text_sha256": "1c0bbe20c046fd768aa2137926dddfd372a9f9e0ee366aa3194d055cd1a5a604",
+              "locator": "See every dollar — where"
+            },
+            {
+              "node": 68,
+              "text_sha256": "ae913432994badfcf4db188644f57067fa3d11efbd923d43df291abfc35c6528",
+              "locator": "Connect top-down investments and campaign"
+            },
+            {
+              "node": 100,
+              "text_sha256": "579996728261edc3e1bc088c9bfc8b958ccc9d72a4afce15bd7832c49d95c8ac",
+              "locator": "Spot what’s working in real"
+            }
+          ]
+        },
+        "up5": {
+          "url": "https://www.uptempo.io/marketing-budget-owners/",
+          "source_sha256": "0b97de9b87be13bd3d16ce89b46f385a5ce68549bcb1b4d6d1e94d7353887fc0",
+          "text_page_sha256": "e08c614e0f18f8005d5a248aacc9e5e65969024adce479f0cf8b7294a5c665c9",
+          "evidence_id": "ev_f10915aa1f33f5fa562f897da013277d88f9cd96c187228c1671821eb0fea438",
+          "node_count": 82,
+          "signals": [
+            {
+              "node": 2847,
+              "text_sha256": "f2709e965072f8d71e6165f450831e15d523b69e6ae1a010d1ee438d45b00d3f",
+              "locator": "Track what matters, viewing performance"
+            },
+            {
+              "node": 2851,
+              "text_sha256": "4632e7becaa8356dceb61bb2b039ba15110de584d903c5857397f3f562aa386e",
+              "locator": "View your investment mix, by"
+            }
+          ]
+        }
+      }
+    },
+    "IntelligenceBank": {
+      "pages": {
+        "ib": {
+          "url": "https://intelligencebank.com/",
+          "source_sha256": "8eb1781fc1e6a86a2f03e0e12b4ca5176c0d2c8e7169c72928f1853d82ba2ff0",
+          "text_page_sha256": "3a3e675d89fc5d92aca583d16be585dc2a7317b1d2a126e8141659636802981c",
+          "evidence_id": "ev_e4c4c97c67020be31d8086c6fb0974dfb125d367f8e6fe669b191412ff1e6b5e",
+          "node_count": 193,
+          "signals": [
+            {
+              "node": 2892,
+              "text_sha256": "708182dadc6203ccd6e3e40a461844c31fc5f6c7bdbb94c29b3c9754646e2940",
+              "locator": "One platform to create, manage"
+            },
+            {
+              "node": 2908,
+              "text_sha256": "afc1e08fd027e35a9c89ee003dbc2dc3fda3d1bf9245805f1ed43204007ff685",
+              "locator": "Brand portals, guidelines and templates."
+            }
+          ]
+        },
+        "ib3": {
+          "url": "https://intelligencebank.com/features/approvals/",
+          "source_sha256": "2dcbf12beb2ef0d4e4ec2ecec133db1bbdab774d964c8bb2bf229c36d9ec9779",
+          "text_page_sha256": "e7d810c33ba4b8481c9e38ebd0fbbc6cef97fd6a7a3c21be3f67dba65afb0a7d",
+          "evidence_id": "ev_94084405ab8ac7b9b0e82569a1b444f3763b80dbab0fcf1c2d9c061c214c2690",
+          "node_count": 76,
+          "signals": [
+            {
+              "node": 3025,
+              "text_sha256": "c53ac02782d04642f65f835e31b145a45de28182c78608e5305a946cb84750e7",
+              "locator": "Set up single, multi-stage, or"
+            },
+            {
+              "node": 3029,
+              "text_sha256": "0b220ff0f13478474d7adaf286532911d626facf059adda581dad00c81be5b13",
+              "locator": "Get full visibility of all"
+            },
+            {
+              "node": 3033,
+              "text_sha256": "7f6f2f4b4eceffb9806148b614ceda9b9d169383d714ed665d2cea6ad5d0592b",
+              "locator": "Every decision is logged, time-stamped,"
+            },
+            {
+              "node": 3043,
+              "text_sha256": "1bb1bac106e509cac6913d65603935f2b59170e00dda111d6be97df2deaab626",
+              "locator": "Track how long approvals take"
+            },
+            {
+              "node": 3055,
+              "text_sha256": "2d39227d32000bbb00371ba50dd31c4a2860ac25c3d747b601742b038dff2a92",
+              "locator": "Review and approve creative work"
+            }
+          ]
+        },
+        "ib4": {
+          "url": "https://intelligencebank.com/platform/brand-compliance-software/",
+          "source_sha256": "e4adb7cfc403c5a0ff75800d41fb911aac0a1696d4afac4bff9bb836236b66e5",
+          "text_page_sha256": "5998127a84d8b44eba6cb8889060426adcf8835b7278bcd6dbf5d3b1ca10f243",
+          "evidence_id": "ev_ca2d2b107a7a8b658f7f411e902824aeae6c8e3c5e64a1f1e65c3723b4260df2",
+          "node_count": 185,
+          "signals": [
+            {
+              "node": 3118,
+              "text_sha256": "52abda157c637700060189775217f23bdec95cc60096a532796e8c34efd54918",
+              "locator": "Scan PDFs and image files"
+            },
+            {
+              "node": 3130,
+              "text_sha256": "ddcccdb8266ba373d4603d3057e9e8f4ac6d4c7396343b19fee5cbb36c52e424",
+              "locator": "Comment and mark up directly"
+            }
+          ]
+        }
+      },
+      "javascript": {
+        "name": "@intelligencebank/connectingib",
+        "version": "6.0.0",
+        "source": "https://registry.npmjs.org/@intelligencebank/connectingib/-/connectingib-6.0.0.tgz",
+        "sha256": "8a9fc630cf9ff3cb0442f8f057171a0af86375ad4acede7ab40d4109b8c8fbb5",
+        "evidence": "ev_0431d6d4d77939e213c85316379849ff83ae4451a44a6f85880baa3c18831c30",
+        "statistics": {
+          "relevant_files": 7,
+          "nested_asar_containers": 0,
+          "text_bytes_read": 462105,
+          "invalid_utf8_files": 0,
+          "parsed_javascript_files": 1,
+          "skipped_javascript_files": 0,
+          "visited_ast_nodes": 112857,
+          "findings": 437,
+          "modules": 0,
+          "parse_failures": 0
+        },
+        "limitations": [
+          "Caller-selected source analysis leaves 6 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+          "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+          "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+          "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+          "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+          "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+          "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+        ],
+        "files": {
+          "dist/index.js": "1ac834e8baa8cf50bc5a9cdf270608ec6f0818ed5ed5cbe0bead5ab8235bca68"
+        },
+        "functions": {
+          "dist/index.js": [
+            [
+              "onDeselect",
+              5744,
+              5744
+            ],
+            [
+              "onToggle",
+              5744,
+              5744
+            ],
+            [
+              "onTabChange",
+              5744,
+              5744
+            ]
+          ]
+        }
+      }
+    },
+    "Wrike": {
+      "pages": {
+        "wr": {
+          "url": "https://www.wrike.com/features/",
+          "source_sha256": "39d8375188ea8cf8d206c5b59ae99631ad339067f2115277a616c249138c2521",
+          "text_page_sha256": "9becc5532e3884c240dadb3e0b6a0fdcd4d54ce8a15f293f3fd7f42d8a0513b6",
+          "evidence_id": "ev_3020a4532039b6761f9936d838bb6c25d4356c9c62e2a45c8f5d3cc0ed4e5c1e",
+          "node_count": 472,
+          "signals": [
+            {
+              "node": 3213,
+              "text_sha256": "51d89ec0b1e7beb47b94ca327a603827ed994fb955d88b2829e1f4204704ffc7",
+              "locator": "Automate work intake with request"
+            },
+            {
+              "node": 3221,
+              "text_sha256": "4799c3aff13c30ee47a4fc6026f7d18a1997105f432e90427c90942fb625957a",
+              "locator": "Save recurring tasks, projects, and"
+            },
+            {
+              "node": 3233,
+              "text_sha256": "8cefa00a6783c3bc42fded270914e7a2904e9a538d4a4844eddbadbfce60d36e",
+              "locator": "View individual capacity in your"
+            },
+            {
+              "node": 3249,
+              "text_sha256": "b1534741e7155bf73e397e5c3f11c63f9ff6b1967638facb07c7c91daf1f83a5",
+              "locator": "Monitor your planned costs against"
+            },
+            {
+              "node": 3271,
+              "text_sha256": "756f13b97027bce6ecc41fc606afce166b07e6eaa7dde7878950c985f845e03c",
+              "locator": "Proofing"
+            },
+            {
+              "node": 3285,
+              "text_sha256": "dcafb00e09c4f5007d7711ff9ded6b6b4f40f83ffb4caba78123924425966bc2",
+              "locator": "Create a chain of approvals"
+            },
+            {
+              "node": 3297,
+              "text_sha256": "76f2364e69d1c561b25299277a23e6e789640d3cb96d4527875f4d31f221b474",
+              "locator": "Attach files to corresponding tasks,"
+            },
+            {
+              "node": 3331,
+              "text_sha256": "c9c12b5992a6f39b5772ae7e194d1e45f4ecca8b271225274b3adf48ed0476a2",
+              "locator": "Time tracking"
+            }
+          ]
+        }
+      },
+      "javascript": {
+        "name": "wrike-sdk",
+        "version": "1.0.9",
+        "source": "https://registry.npmjs.org/wrike-sdk/-/wrike-sdk-1.0.9.tgz",
+        "sha256": "1796a9a6357a3acfd2efeefcbeccc18b35ac05978028fa7173057e33517047c9",
+        "evidence": "ev_c0984fc06bf190967a01c9655c833569d187210eee331df85259725ac1c751ee",
+        "statistics": {
+          "relevant_files": 30,
+          "nested_asar_containers": 0,
+          "text_bytes_read": 5112,
+          "invalid_utf8_files": 0,
+          "parsed_javascript_files": 5,
+          "skipped_javascript_files": 0,
+          "visited_ast_nodes": 956,
+          "findings": 5,
+          "modules": 0,
+          "parse_failures": 0
+        },
+        "limitations": [
+          "Caller-selected source analysis leaves 25 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+          "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+          "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+          "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+          "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+          "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+          "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+        ],
+        "files": {
+          "src/Wrike/methods/Approvals.js": "47c695f2cbe7b472e7cf29983d9ef364ffbf29a97d5b0a7554ed45673bef18df",
+          "src/Wrike/methods/Blueprints.js": "d4c94ca097478ad892e6e98868c1bb8f9cb7838f04bbfd3ee09e40a19d16b08d",
+          "src/Wrike/methods/Tasks.js": "13386091fafa20b8650edf2c2059fc55af047c7f9b883ecf552c5d3cbc800ac5",
+          "src/Wrike/methods/Dependencies.js": "a47daebfd9deeab315f83d4406775aa0fa353b1060cfeaf9d3f9565d59630fac",
+          "src/Wrike/methods/Timelogs.js": "2ff1c1561703b592a14b9b8e5325782968ab5fd812ddc347c5900e8223b87f39"
+        },
+        "functions": {
+          "src/Wrike/methods/Approvals.js": [
+            [
+              "CreateTaskApproval",
+              28,
+              30
+            ]
+          ],
+          "src/Wrike/methods/Blueprints.js": [
+            [
+              "FolderBlueprintLaunchAsync",
+              11,
+              13
+            ]
+          ],
+          "src/Wrike/methods/Tasks.js": [
+            [
+              "CreateTask",
+              27,
+              29
+            ]
+          ],
+          "src/Wrike/methods/Dependencies.js": [
+            [
+              "CreateDependency",
+              15,
+              17
+            ]
+          ],
+          "src/Wrike/methods/Timelogs.js": [
+            [
+              "QueryTaskTimelogs",
+              29,
+              31
+            ]
+          ]
+        }
+      }
+    },
+    "Asana": {
+      "pages": {
+        "as": {
+          "url": "https://asana.com/features",
+          "source_sha256": "daef6a61bfb068dcf33ade67c19b81d278a836a3aad9d4c155f7750290029151",
+          "text_page_sha256": "e186c251f932ff8a88fd79899bbdf90a14a097d01e0684df2732882b5739d726",
+          "evidence_id": "ev_dcd751e50be94184430bc89f30eab0b1af45dfeedc7d182a379995fae5bc1e48",
+          "node_count": 250,
+          "signals": [
+            {
+              "node": 3520,
+              "text_sha256": "a89b2f85219b55d8f79637f54884bac8628fc621825f60a4822e5109840e96d4",
+              "locator": "Add labels to tasks so"
+            },
+            {
+              "node": 3552,
+              "text_sha256": "e07fddf267da07eca3c5023aea0e020ff60b3df9dd3bff4b5138b649afd41041",
+              "locator": "Standardize work requests so your"
+            },
+            {
+              "node": 3554,
+              "text_sha256": "f40ea109d13fa4d018aaf72956a41bd2952412992434e8b89dd6fafb952a7781",
+              "locator": "Automate routine tasks to get"
+            },
+            {
+              "node": 3562,
+              "text_sha256": "d1838f2d29e5db3b08e3a3bb55e6a121b40591dff7e1c64e570a7d46ffd84eed",
+              "locator": "Get the visibility you need."
+            },
+            {
+              "node": 3564,
+              "text_sha256": "7df41af473a004e9a2a2b7be3cd7cbf325e5316aaf8f1f284790fc0dba413c9a",
+              "locator": "Create long-term staffing plans that"
+            },
+            {
+              "node": 3570,
+              "text_sha256": "f6875cf993b333047d77e8a309a2b9882aa9a6253f8e401a3d215362809d296b",
+              "locator": "Track time, budgets, and resources"
+            }
+          ]
+        },
+        "as2": {
+          "url": "https://asana.com/features/goals-reporting/goals",
+          "source_sha256": "2032f14aa7f984d86ae053fae66a86653c269663097d7f1d01d7d335e6ac52a8",
+          "text_page_sha256": "1a90ce568c5b6104dd6675aec4e269526edfe8a40ae5da400aee6db52e550dda",
+          "evidence_id": "ev_48bf30e2058dfd8d1d695992d28ba7036de058e1c3cb4a8e9d19703376bea8c5",
+          "node_count": 169,
+          "signals": [
+            {
+              "node": 3701,
+              "text_sha256": "2bcacb589a21386482735acc132f92216b8ccadaf5d904667fcb2fb4943f1aa5",
+              "locator": "Connect the projects, portfolios, and"
+            },
+            {
+              "node": 3705,
+              "text_sha256": "888953cb99ffe8349ca0fb4ff64c7606f61105e11b72307135371be7a07afa3a",
+              "locator": "Track your goal’s progress based"
+            },
+            {
+              "node": 3709,
+              "text_sha256": "2962e808437354f04f74758ea2a226e7985c3ccc95f050b32876c508a7141b25",
+              "locator": "Create dashboards to monitor goal"
+            }
+          ]
+        }
+      },
+      "javascript": {
+        "name": "asana",
+        "version": "3.4.0",
+        "source": "https://registry.npmjs.org/asana/-/asana-3.4.0.tgz",
+        "sha256": "de14fce904952d2de417e1a2266a288cf8783b3487e41b9f6639204ae04bd5a9",
+        "evidence": "ev_a149db0f4cfc484bd9cad631acf9a07318505baf75c11917ec09ab52ee45ccfa",
+        "statistics": {
+          "relevant_files": 113,
+          "nested_asar_containers": 0,
+          "text_bytes_read": 108056,
+          "invalid_utf8_files": 0,
+          "parsed_javascript_files": 3,
+          "skipped_javascript_files": 0,
+          "visited_ast_nodes": 5238,
+          "findings": 26,
+          "modules": 0,
+          "parse_failures": 0
+        },
+        "limitations": [
+          "Caller-selected source analysis leaves 110 inventoried files outside analysis scope. Inventory identity covers the complete artifact; relationships through unselected sources remain unknown.",
+          "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+          "Graph coverage is incomplete; unavailable facts remain explicit and must not be read as absence.",
+          "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+          "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+          "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated.",
+          "Webpack/Rspack factories were recovered from AST literals; REA did not invoke push handlers or bundle bootstrap code."
+        ],
+        "files": {
+          "dist/api/AllocationsApi.js": "067e9f0f7cab96f633d650a32f5077fa29373c12ea075aaf0a8e13304d6fa2e8",
+          "dist/api/GoalsApi.js": "f239c9db043483cf4cd9f9ba4f76b1d7d0bee1f01cbe6b5c677519cf344930f6",
+          "dist/api/PortfoliosApi.js": "f36df08e9d2f44ea2d92dd9bd0ec3623b2cb3e4d88a01732d243c95906cbefa7"
+        },
+        "functions": {
+          "dist/api/AllocationsApi.js": [
+            [
+              "createAllocation",
+              88,
+              92
+            ]
+          ],
+          "dist/api/GoalsApi.js": [
+            [
+              "createGoalMetric",
+              243,
+              247
+            ],
+            [
+              "updateGoalMetric",
+              687,
+              691
+            ]
+          ],
+          "dist/api/PortfoliosApi.js": [
+            [
+              "getItemsForPortfolio",
+              395,
+              403
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

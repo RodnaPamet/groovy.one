@@ -2,7 +2,7 @@
 
 **Pilot outcome.** A marketer at an agency creates a short product advertisement for one client, sees the price, gets permission to spend, follows the render from a phone and hands the client a reviewed MP4. The agency may later reuse a sanitized creative recipe for another client. That client must bind its own brand, provider, rights and budget.
 
-V01 and V02 bring this capability into the pilot. P11 later adds distribution through campaign pages. P15 concerns optional inbox assistance. It does not gate video. The [contract lab](../../tools/contract-lab) exercises the critical request and tenant boundaries locally with test doubles. These are implementation requirements for a new service. The working cases do not establish that any provider account is enabled.
+V01 and V02 bring this capability into the pilot. MW01 links requests to deliverables. MR01 reconciles V01 holds and binds approved V02 derivatives to specific uses. MA01 rechecks those grants before a journey can use creative. P11 later adds distribution through campaign pages. See the [campaign design](marketing-design.md). P15 concerns optional inbox assistance. It does not gate video. The [contract lab](../../tools/contract-lab) exercises the critical request and tenant boundaries locally with test doubles. These are implementation requirements for a new service. The working cases do not establish that any provider account is enabled.
 
 ## 1. Pilot presets
 

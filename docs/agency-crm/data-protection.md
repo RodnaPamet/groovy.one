@@ -75,6 +75,12 @@ Use private object storage with mandatory encryption under a managed key, TLS, o
 3. Resolve private playback against current membership and asset policy. Bind authorization to the exact asset revision and apply it to playlists, segments, range requests, captions and thumbnails. Keep origins private and credentials out of logs. For deliberate public marketing embeds, require a separate publish event, approved derivatives and revocable publication ID. Keep originals and private metadata inaccessible.
 4. Revoke at the authorization layer first. Invalidate cached grants and delivery paths, then purge objects, versions, derivatives, indexes and temporary copies according to retention and legal holds. A previously downloaded copy cannot be recalled. Document bearer expiry separately from online revocation.
 
+### E. Protect campaign work, spending and automation
+
+Apply the [campaign contracts](marketing-design.md) to MW01, MR01 and MA01. Keep staff availability subject to an independent scheduling grant. Store campaign links, allocations, proofs, holds and membership decisions under the client scope. Include all new tables, projections and field classes in the policy and encryption inventories. Cover rotation, restore and erasure in the same change.
+
+Test the case where a planner can see staffing availability but cannot open the source work. Revoke a restricted score input while a segment, export and queued journey are open. Fail closed on membership, totals and explanations. Require separate authority to fund work, approve content and authorize delivery. Restore revocations, outstanding holds, frequency history and suppression before any worker resumes.
+
 ## 3. Mandatory acceptance evidence before live traffic
 
 These thresholds are proposed engineering gates. Run them on a disposable migrated PostgreSQL instance and private test bucket with synthetic records. Record build ID, migration version, role, tested counts, sanitized failures and recovery time.

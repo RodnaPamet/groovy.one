@@ -91,8 +91,18 @@ The full matrix is **26 states × 3 profiles = 78 captures** when all listed mod
 
 For every step check the 34 px inset, keyboard operation, an explicit disabled state while a charge is pending, error recovery and a screen-reader announcement for meaningful job transitions. Keep CI independent of live provider charges. Log only synthetic job references and state transitions.
 
+### MW01, MR01 and MA01 • Marketing operations
+
+Add these states to the required capture manifest as the corresponding controls ship. Run the existing viewport, keyboard, accessibility and coverage checks on every state. Use [the same fixtures](marketing-design.md#acceptance-rehearsal) on desktop and phone.
+
+| Phase | Phone journey | Required failure check |
+|---|---|---|
+| MW01 | Accept a conditional brief and split work across two days without dragging. | Another planner consumes the slot. Keep the draft, explain the conflict and hide other clients. |
+| MR01 | Compare funding, review a proof at a fixed timestamp and return it for revision. | Expire the grant with the sheet open. The old action fails and remains disabled after reconnecting. |
+| MA01 | Preview a segment, simulate a waiting step and inspect a canceled send. | Withdraw consent on a second device. The timeline shows the stop reason and offers no resend shortcut. |
+
 ### P09 • Pilot decision
 
 Run all enabled fixed states and journeys. Run the whole-route audit nightly using the last successful reference, with zero missing captures for enabled routes. Check each newly discovered route immediately against the invariants. Also compare failures by route ID so fixing one screen cannot offset a regression on another.
 
-Before accepting the pilot, repeat assignment, reply, booking and any enabled video approval on a physical iPhone using Safari and an Android phone using Chrome. Check soft keyboards, back navigation, rotation, safe areas and interrupted connectivity. Save the tested commit, browser and OS versions, fixture revision, capture inventory, failing route IDs, coverage totals, result of the duplicate-charge test and unresolved issues. Block pilot approval for any client data leak, duplicate charge, inaccessible primary action or missing evidence on an enabled journey.
+Before accepting the pilot, repeat assignment, reply, booking, marketing work rescheduling, proof review, journey inspection and any enabled video approval on a physical iPhone using Safari and an Android phone using Chrome. Check soft keyboards, back navigation, rotation, safe areas and interrupted connectivity. Save the tested commit, browser and OS versions, fixture revision, capture inventory, failing route IDs, coverage totals, result of the duplicate-charge test and unresolved issues. Block pilot approval for any client data leak, duplicate charge, inaccessible primary action or missing evidence on an enabled journey.
