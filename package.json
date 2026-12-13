@@ -24,6 +24,7 @@
     "verify:coverage": "node scripts/check-coverage.mjs",
     "setup": "tsx scripts/setup.mts",
     "setup:agency": "tsx scripts/setup.mts --agency",
+    "rotate:workspace": "tsx scripts/rotate-workspace.mts",
     "migrate": "tsx scripts/migrate.mts",
     "worker": "tsx scripts/worker.mts",
     "setup:support": "tsx scripts/setup.mts --support"

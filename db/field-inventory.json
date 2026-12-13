@@ -1,0 +1,81 @@
+{
+  "workspaceRecords": {
+    "crm.contact": "company_enc email_enc name_enc notes_enc owner_enc phone_enc source_enc",
+    "crm.opportunity": "title_enc"
+  },
+  "workspaceIndex": {
+    "crm.contact": "email_index"
+  },
+  "workspaceIntegration": {
+    "crm.integration": "config_enc credentials_enc",
+    "crm.runway_render": "task_enc"
+  },
+  "workspaceSupport": {
+    "iam.support_grant": "reason_enc"
+  },
+  "identity": {
+    "iam.account": "email_enc totp_enc",
+    "iam.enrollment": "secret_enc",
+    "iam.membership": "email_enc",
+    "iam.staff": "email_enc"
+  },
+  "identityIndex": {
+    "iam.account": "email_index",
+    "iam.membership": "email_index",
+    "iam.staff": "email_index"
+  },
+  "keyMaterial": {
+    "crm.workspace_key": "wrapped",
+    "iam.key_binding": "salt verifier"
+  },
+  "digests": {
+    "iam.account": "pass_hash",
+    "iam.enrollment": "hash",
+    "iam.membership": "invite_hash",
+    "iam.staff": "invite_hash",
+    "iam.portfolio_request": "fingerprint",
+    "iam.session": "token_hash",
+    "iam.setup_receipt": "hash",
+    "iam.throttle": "bucket",
+    "crm.runway_render": "approval"
+  },
+  "visibleLabels": {
+    "crm.workspace": "name",
+    "crm.stage": "name",
+    "iam.agency": "name",
+    "iam.client": "name",
+    "crm.integration": "target_hint"
+  },
+  "operational": {
+    "crm.contact": "created_at id version workspace_id",
+    "crm.integration": "binding_id credential_revision health owner_id provider revision state tested_at workspace_id",
+    "crm.integration_event": "action actor_id elapsed_ms failure_code health occurred_at probe_id provider revision workspace_id",
+    "crm.integration_probe": "actor_id binding_id id provider revision started_at workspace_id",
+    "crm.opportunity": "contact_id id stage_id value_cents workspace_id",
+    "crm.runway_render": "actor_id approved_at checked_at credits slot state workspace_id",
+    "crm.stage": "id position workspace_id",
+    "crm.stage_change": "changed_at from_stage opportunity_id to_stage version workspace_id",
+    "crm.workspace": "workspace_id",
+    "crm.workspace_key": "generation purpose status workspace_id wrapping_key",
+    "iam.account": "disabled id last_step support",
+    "iam.agency": "id staff_enabled",
+    "iam.agency_member": "agency_id user_id",
+    "iam.agency_owner": "agency_id user_id",
+    "iam.assignment": "agency_id role staff_id workspace_id",
+    "iam.assignment_event": "action actor_id agency_id recorded_at request_id revision role staff_id workspace_id",
+    "iam.audit": "action actor_id created_at id request_id result support_id workspace_id",
+    "iam.client": "agency_id position workspace_id",
+    "iam.effective_access": "role user_id workspace_id",
+    "iam.key_binding": "singleton",
+    "iam.membership": "created_at created_by expires_at id revoked role user_id workspace_id",
+    "iam.portfolio_request": "actor_id agency_id created_at request_id workspace_id",
+    "iam.session": "expires_at user_id",
+    "iam.setup_receipt": "created_at user_id",
+    "iam.staff": "agency_id created_at created_by expires_at id revision revoked user_id",
+    "iam.support_grant": "approved_by created_at expires_at id operator_id revoked_at workspace_id",
+    "iam.throttle": "attempts until_at",
+    "jobs.history": "attempt event_id failure generation recorded_at request_id sequence state workspace_id",
+    "jobs.outbox": "actor_id attempts contact_id created_at due failure generation id kind lease opportunity_id request_id revision schema_version state workspace_id",
+    "jobs.receipt": "consumer event_id finished_at workspace_id"
+  }
+}

@@ -83,6 +83,17 @@ export async function bootstrap(db: Database, key: Buffer) {
         ),
       );
     }
+    const fence = await tx.query(
+      "SELECT to_regprocedure('crm.check_generation()') IS NULL AS pending",
+    );
+    if (fence.rows[0].pending) {
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "012-generation-fence.sql"),
+          "utf8",
+        ),
+      );
+    }
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");

@@ -17,6 +17,9 @@
         "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)",
         "temporary_read PERMISSIVE SELECT TO support_viewer USING crm.support_allowed(workspace_id)",
         "update_granted PERMISSIVE UPDATE TO app_user USING crm.has_access(workspace_id, 'editor'::text) CHECK crm.has_access(workspace_id, 'editor'::text)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.contact FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
       ]
     },
     {
@@ -32,6 +35,9 @@
       ],
       "policies": [
         "manage_integration PERMISSIVE ALL TO app_user USING ((workspace_id = NULLIF(current_setting('app.tenant_id'::text, true), ''::text)) AND crm.has_access(workspace_id, 'admin'::text))"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.integration FOR EACH ROW EXECUTE FUNCTION crm.check_generation('integration')"
       ]
     },
     {
@@ -89,6 +95,9 @@
         "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)",
         "temporary_read PERMISSIVE SELECT TO support_viewer USING crm.support_allowed(workspace_id)",
         "update_granted PERMISSIVE UPDATE TO app_user USING crm.has_access(workspace_id, 'editor'::text) CHECK crm.has_access(workspace_id, 'editor'::text)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.opportunity FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
       ]
     },
     {
@@ -110,6 +119,9 @@
       "policies": [
         "render_actor RESTRICTIVE INSERT TO app_user CHECK ((actor_id)::text = current_setting('app.actor_id'::text, true))",
         "render_admin PERMISSIVE ALL TO app_user USING ((workspace_id = current_setting('app.tenant_id'::text, true)) AND crm.has_access(workspace_id, 'admin'::text))"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.runway_render FOR EACH ROW EXECUTE FUNCTION crm.check_generation('integration')"
       ]
     },
     {
@@ -434,6 +446,9 @@
         "approve PERMISSIVE INSERT TO access_user CHECK (iam.approver(workspace_id) AND ((approved_by)::text = current_setting('app.actor_id'::text, true)) AND (revoked_at IS NULL) AND (EXISTS ( SELECT\n   FROM iam.account a\n  WHERE ((a.id = support_grant.operator_id) AND a.support AND (NOT a.disabled)))))",
         "cancel_grant PERMISSIVE UPDATE TO access_user USING (iam.approver(workspace_id) AND (revoked_at IS NULL)) CHECK (iam.approver(workspace_id) AND (revoked_at IS NOT NULL))",
         "manage PERMISSIVE SELECT TO access_user USING iam.approver(workspace_id)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE OF reason_enc, workspace_id ON iam.support_grant FOR EACH ROW EXECUTE FUNCTION crm.check_generation('support')"
       ]
     },
     {
@@ -677,6 +692,15 @@
       ],
       "execute": [],
       "digest": "cda5e1c07c4477b930e9f733592a105b6e430f75c53cc69e8b6d82f479ae5c1d"
+    },
+    "crm.check_generation()": {
+      "owner": "migration",
+      "definer": false,
+      "settings": [
+        "search_path=pg_catalog"
+      ],
+      "execute": [],
+      "digest": "742c2f8a74e3952d7a4692c5c28cccf1a26149c7f63a66b71aaa1d230fc56733"
     }
   },
   "roles": {
