@@ -14,7 +14,7 @@
     "start": "next start -H 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit",
     "typecheck:ui": "tsc --noEmit -p packages/ui/tsconfig.json",
-    "test:data": "c8 tsx --test tests/data/*.test.ts",
+    "test:data": "c8 node --liftoff-only --import tsx --test tests/data/*.test.ts",
     "test:e2e": "playwright test",
     "verify:ui": "node scripts/check-inflect-ui.mjs",
     "test:contracts": "npm --prefix tools/contract-lab test",
