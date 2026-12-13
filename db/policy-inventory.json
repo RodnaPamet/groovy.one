@@ -1,6 +1,24 @@
 {
   "relations": [
     {
+      "name": "crm.company",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "company_create PERMISSIVE INSERT TO app_user CHECK crm.has_access(workspace_id, 'editor'::text)",
+        "company_read PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.company FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
+      ]
+    },
+    {
       "name": "crm.contact",
       "scope": "workspace",
       "grants": [
@@ -98,6 +116,29 @@
       ],
       "triggers": [
         "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.opportunity FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
+      ]
+    },
+    {
+      "name": "crm.record_item",
+      "scope": "workspace",
+      "grants": [
+        "app_user DELETE",
+        "app_user INSERT",
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)",
+        "FOREIGN KEY (workspace_id, company_id) REFERENCES crm.company(workspace_id, id)",
+        "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)"
+      ],
+      "policies": [
+        "audience RESTRICTIVE ALL TO app_user USING (((NOT restricted) OR crm.has_access(workspace_id, 'admin'::text)) AND ((kind <> 'view'::text) OR ((actor_id)::text = current_setting('app.actor_id'::text, true))))",
+        "entry_create PERMISSIVE INSERT TO app_user CHECK (((actor_id)::text = current_setting('app.actor_id'::text, true)) AND crm.has_access(workspace_id, 'editor'::text))",
+        "entry_delete PERMISSIVE DELETE TO app_user USING ((kind <> 'note'::text) AND crm.has_access(workspace_id, 'editor'::text))",
+        "entry_read PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.record_item FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
       ]
     },
     {
@@ -700,7 +741,7 @@
         "search_path=pg_catalog"
       ],
       "execute": [],
-      "digest": "742c2f8a74e3952d7a4692c5c28cccf1a26149c7f63a66b71aaa1d230fc56733"
+      "digest": "1abdd8c4034e8704087ac14b600651000bdea922f0dd64e9834e3965136bd056"
     }
   },
   "roles": {

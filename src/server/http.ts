@@ -104,6 +104,7 @@ function sessionCookie(headers: Headers) {
 }
 
 type Area =
+  | "records"
   | "support"
   | "jobs"
   | "staff"

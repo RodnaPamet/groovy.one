@@ -1,7 +1,8 @@
 {
-  "specFiles": 11,
-  "cases": 29,
+  "specFiles": 12,
+  "cases": 30,
   "behaviors": {
+    "contact records": ["src/features/crm/RecordPanels.tsx", "records.spec.ts", "billing links and a saved false filter survive rotation and reload"],
     "navigation drawer": ["src/components/layout/MobileNavDrawer.tsx", "crm.spec.ts", "drawer, contact sheet, stage controls and studio fit the phone"],
     "contact sheet": ["src/components/ui/sheet.tsx", "responsive.spec.ts", "contact selection and an open edit survive both breakpoints and submit once"],
     "card fallback": ["src/components/ui/table/data-table-cards.tsx", "responsive.spec.ts", "contact selection and an open edit survive both breakpoints and submit once"],

@@ -8,7 +8,7 @@ import {
 
 const fieldsByPurpose = {
   records:
-    /^(?:contact\.(?:name|email|company|phone|source|owner|notes)|opportunity\.title)$/,
+    /^(?:contact\.(?:name|email|company|phone|source|owner|notes)|opportunity\.title|company\.name|record\.payload)$/,
   integration:
     /^integration\.(?:(?:scenario|higgsfield|runway)\.(?:config|credentials\.[1-9]\d*)|runway\.task)$/,
   support: /^support\.reason$/,
@@ -117,6 +117,16 @@ function fields(
         aad(row, field),
         envelope.subarray(header.length),
       ).toString("utf8");
+    },
+    scoped: purpose === "records",
+    exactIndex(...parts: (string | boolean | number)[]) {
+      if (purpose !== "records") throw Error("Invalid lookup purpose");
+      return Buffer.concat([
+        header,
+        createHmac("sha256", derive("record-index"))
+          .update(JSON.stringify(parts))
+          .digest(),
+      ]);
     },
     emailIndex(email: string) {
       if (purpose && purpose !== "records")

@@ -729,7 +729,13 @@ function Client({
         )}
         {page === "overview" && !welcome && <Overview {...common} show={go} />}
         {page === "contacts" && (
-          <People {...common} stage={stage} setStage={setStage} />
+          <People
+            {...common}
+            onDenied={onDenied}
+            editing={edit !== undefined}
+            stage={stage}
+            setStage={setStage}
+          />
         )}
         {page === "pipeline" && (
           <Pipeline
@@ -744,11 +750,16 @@ function Client({
           />
         )}
         {page === "creative" && (
-          <Studio admin={workspace.role === "admin"} workspaceId={workspace.id} workspaceName={context} />
+          <Studio
+            admin={workspace.role === "admin"}
+            workspaceId={workspace.id}
+            workspaceName={context}
+          />
         )}
       </div>
       {edit !== undefined && (
         <Editor
+          onDenied={onDenied}
           workspaceName={context}
           data={data}
           contact={edit}
@@ -777,7 +788,11 @@ function Client({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && matchesFound.length && !e.nativeEvent.isComposing) {
+                  if (
+                    e.key === "Enter" &&
+                    matchesFound.length &&
+                    !e.nativeEvent.isComposing
+                  ) {
                     // Consume Enter before the new sheet focuses its Close button.
                     e.preventDefault();
                     setFind(false);

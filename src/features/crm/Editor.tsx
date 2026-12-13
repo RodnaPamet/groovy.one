@@ -1,3 +1,5 @@
+import { RecordDetails } from "./RecordPanels";
+import styles from "./RecordPanels.module.css";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@inflect/ui/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,18 +19,21 @@ export default function Editor({
   close,
   save,
   readOnly,
+  onDenied,
 }: {
   readOnly: boolean;
+  onDenied: () => void;
   data: CrmData;
   workspaceName: string;
   contact: Contact | null;
   close: () => void;
   save: (change: ContactInput | ContactUpdate) => Promise<void>;
 }) {
+  const [related, setRelated] = useState(false);
   const keyboard = useKeyboardInset();
   useEffect(() => {
     const field = document.activeElement;
-    if (keyboard.isOpen && field?.closest("#contact-form")) {
+    if (keyboard.isOpen && field?.closest("[data-sheet-direction]")) {
       field.scrollIntoView({ block: "nearest" });
     }
   }, [keyboard.isOpen, keyboard.visibleHeight, keyboard.inset]);
@@ -74,7 +79,34 @@ export default function Editor({
     >
       <Sheet.Header title={heading} description={workspaceName} />
       <Sheet.Body>
+        {contact && (
+          <div className={styles.switch}>
+            <button
+              type="button"
+              aria-pressed={!related}
+              onClick={() => setRelated(false)}
+            >
+              Details
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              aria-pressed={related}
+              onClick={() => setRelated(true)}
+            >
+              Relationships &amp; activity
+            </button>
+          </div>
+        )}
+        {related && contact && (
+          <RecordDetails
+            contactId={contact.id}
+            workspace={data.workspaces.find((w) => w.id === data.workspaceId)!}
+            onDenied={onDenied}
+          />
+        )}
         <form
+          hidden={related}
           id="contact-form"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -224,7 +256,7 @@ export default function Editor({
         </form>
       </Sheet.Body>
       <Sheet.Footer>
-        {error && (
+        {!related && error && (
           <p role="alert" className="text-content-error text-sm">
             {error}
           </p>
@@ -234,11 +266,11 @@ export default function Editor({
             type="button"
             disabled={saving}
             variant="secondary"
-            onClick={close}
+            onClick={related ? () => setRelated(false) : close}
           >
-            {readOnly ? "Close" : "Cancel"}
+            {related ? "Back to details" : readOnly ? "Close" : "Cancel"}
           </Button>
-          {!readOnly && (
+          {!related && !readOnly && (
             <Button type="submit" form="contact-form" loading={saving}>
               {contact ? "Save changes" : "Create contact"}
             </Button>

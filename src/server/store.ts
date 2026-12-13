@@ -1,3 +1,4 @@
+import { recordRequest } from "./records";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -17,7 +18,7 @@ import { crmRepository } from "./crm";
 import { provision } from "./portfolio";
 import { loadKey } from "./key-source";
 import { verifyKey } from "./key-binding";
-import { migrateKeys } from "./key-migration";
+import { backfillPhones, migrateKeys } from "./key-migration";
 import { loadWorkspaceKey } from "./workspace-keys";
 import { workspaceCrypto } from "./protection";
 import { CrmError, requireWorkspace, validateContact } from "./validation";
@@ -93,6 +94,18 @@ export async function bootstrap(db: Database, key: Buffer) {
           "utf8",
         ),
       );
+    }
+    const records = await tx.query(
+      "SELECT to_regclass('crm.record_item') IS NULL AS pending",
+    );
+    if (records.rows[0].pending) {
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "013-records.sql"),
+          "utf8",
+        ),
+      );
+      await backfillPhones(tx, key);
     }
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
@@ -283,9 +296,27 @@ function createStore(
   async function manage(
     token: string,
     id: string,
-    area: "team" | "integrations" | "runway" | "jobs",
+    area: "records" | "team" | "integrations" | "runway" | "jobs",
     body?: unknown,
   ) {
+    if (area === "records")
+      return inWorkspace(
+        app,
+        token,
+        id,
+        async (tx, scope) =>
+          recordRequest(
+            tx,
+            id,
+            scope.actor,
+            scope.workspaces.find((w) => w.id === id)!.role,
+            await loadWorkspaceKey(tx, key, id, "records"),
+            body,
+          ),
+        "viewer",
+        "records.access",
+        db,
+      );
     if (area === "integrations" || area === "runway") {
       const handle = area === "runway" ? runwayRequest : integrations;
       return handle(

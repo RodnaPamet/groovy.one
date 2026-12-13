@@ -245,8 +245,29 @@ for (const { width, height, theme } of profiles) {
       await expect
         .poll(() => save.evaluate((el) => el.getBoundingClientRect().bottom))
         .toBeGreaterThan(452);
+      await button(page, "Relationships & activity").tap();
+      await page
+        .getByLabel("Company name", { exact: true })
+        .fill("Pine Studio");
+      await capture(
+        "relationships",
+        "Edit contact",
+        button(page, "Add company"),
+      );
+      await button(page, "Back to details").tap();
       await button(page, "Cancel").tap();
       await expect(page.getByRole("dialog")).toBeHidden();
+      await button(page, "Advanced filters").tap();
+      await page.getByLabel("Match by").selectOption("phone");
+      await page.getByLabel("Phone", { exact: true }).fill("+1 202 555 0100");
+      await button(page, "Apply filter").tap();
+      await expect(
+        page.getByText("Page 1 · 1 displayed", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Maya Brooks", { exact: true }),
+      ).toBeVisible();
+      await capture("advanced-filter", "Contacts", button(page, "Save view"));
       await nav("Pipeline");
       await page.getByLabel("Show stage").selectOption("qualified");
       await capture(
