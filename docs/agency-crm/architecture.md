@@ -2,7 +2,9 @@
 
 ## What the agency buys
 
-The first product combines **on-demand marketing video and lead-to-booking service** for agencies that manage appointment-driven businesses. An operator sets up a pipeline, form, inbox, calendar and follow-up once. A client sees which enquiries were answered, which became appointments and which generated revenue. The next client gets the same service with its own data, domain, staff and outbound approvals. An operator can also brief, price and order a short product clip, review it and deliver an approved version to that client. The proposed vertical for fixtures is home services. Confirm the actual vertical and market in P00.
+The first product combines **campaign work, resource planning, on-demand video and automated lead follow-up** for agencies that manage appointment-driven businesses. An operator sets up a pipeline, form, inbox, calendar and follow-up once. A client sees which enquiries were answered, which became appointments and which generated revenue. The next client gets the same service with its own data, domain, staff and outbound approvals. An operator can also brief, price and order a short product clip, review it and deliver an approved version to that client. The proposed vertical for fixtures is home services. Confirm the actual vertical and market in P00.
+
+The [marketing pilot](marketing-design.md) connects one brief, one funding plan and an approved video to a consent-checked email journey. Use [the eight-product comparison](marketing-research.md) to decide what to borrow and what to defer. Keep sales activities, creative approvals and outbound permissions separate.
 
 The first useful release can run beside an existing website and billing system. The highest-value differentiator to test is **a safe, reviewable update across many clients**. Time the second setup, then measure how often later updates need manual repair. A beautiful empty pipeline cannot answer either question.
 
@@ -23,6 +25,8 @@ The first useful release can run beside an existing website and billing system. 
 | Contacts | Inflect DataTable with saved filters, owner, company, status, next step and bulk actions. Detail sheet has timeline, deals and channel eligibility. | Cards, full-height sheet, focus restoration, conflict comparison and explicit empty, loading, forbidden and retry states. |
 | Opportunities | Shared board/list query, expected version on move, keyboard menu and next-action badge. | Stage selector, Move menu and undo via a new authorized transition. A stale card shows the newer version. |
 | Inbox and bookings | Queue → thread → contact context. Visible sender and eligibility above composer. Team week view and link preview. | One pane, back navigation and timezone always visible. No automatic resend on lost connectivity. |
+| Marketing work | Request queue, workload calendar and blocked deliverables. | Brief sheet, effort cards and reschedule action. |
+| Campaign and audience | Compare budgets and proofs, preview membership and inspect journey reasons. | Switch proof versions, review one decision and read the step timeline. |
 | Automation and templates | Draft → simulate → approve → publish. Side-by-side local and incoming values. Click a trace to see why a step was skipped. | Read run history and pause safely. Use an explicit review step for fleet changes. |
 | Creative Studio | Select one connected provider, compose an approved product brief, authorize cost, track progress and review a specific video revision. | Use six resumable screens. Disable duplicate confirmation, preserve aspect ratio and renew only authorized playback. |
 | Reports and billing | Filtered KPI, comparison chart and drill-down use the same authorized query. Separate client receipts from subscription cost. | Accessible data tables below charts. Show currency, freshness and a permission-aware export action. |
@@ -33,7 +37,7 @@ Use the local Inflect primitives, real semantic tokens, focus treatment and comp
 
 Adopt Inflect’s application boundaries and follow [the data protection guide](data-protection.md), [mobile and CI plan](mobile-quality.md) and [video and connection design](video.md). Map one Inflect tenant to one client workspace. Use app.tenant_id consistently even if a CRM table calls its column workspace_id. A separate agency membership does not set client scope. Include every protected column, key version, integration receipt and asset derivative in the same migration and audit inventory.
 
-The F01, V01 and V02 work is required for the proposed pilot. Validate the three provider presets independently and avoid cross-provider fallback. Email and calendar adapters must share the same integration registry, credential and incident controls. Each UI change needs a phone journey and each server change must preserve the tested population and enforced floors.
+The F01, V01, V02, MW01, MR01 and MA01 work is required for the proposed pilot. Validate the three provider presets independently and avoid cross-provider fallback. Email and calendar adapters must share the same integration registry, credential and incident controls. Each UI change needs a phone journey and each server change must preserve the tested population and enforced floors.
 
 ## Proposed implementation
 
@@ -42,6 +46,9 @@ Use a **modular monolith** with one deployment for the Next.js app and a separat
 | Boundary | Records and invariant | First emitted facts |
 |---|---|---|
 | Agency control | Agency, workspace, plan, subscription, assignment and provenance. Client data never hangs directly from an agency-wide contact ID. | workspace.created, assignment.revoked |
+| MW01 work | A workspace campaign connects one goal to brief revisions, planned work, dependencies and allocations. | brief.accepted, allocation.changed |
+| MR01 funding and use | A plan funds holds and settlements. Creative use requires a separate versioned grant. | transfer.approved, usage.revoked |
+| MA01 automation | A published segment and score policy reference authorized inputs. Enrollment uses P07 and delivery uses P05. | member.qualified, handoff.created |
 | CRM | Contact, contact point, company, relationship, custom definition, value, import row and alias. Uniqueness for external identities includes workspace, provider, source location, kind and source ID. | contact.created, contact.merged |
 | Acquisition and sales | Form version, submission, touch, pipeline, stage, opportunity, stage visit, task. One intent can open a deal even if the person exists. | inquiry.accepted, opportunity.stage_entered, opportunity.won |
 | Communications | Conversation, message, receipt, consent event, suppression, send intent. Destination and purpose are distinct from contact identity. | reply.received, preference.changed, send.blocked |
@@ -80,6 +87,7 @@ These are proposed targets. They have not been measured on a running CRM. Freeze
 | Are bookings improving? | Compare unique accepted inquiries with a confirmed booking within 7 days to the prior baseline using mature cohorts. Report attended / elapsed appointments separately. | Inspect form source, no-shows and missing events before claiming uplift. |
 | Is creative production dependable? | Reconcile every hold by provider and unit. Target zero duplicated jobs and unauthorized playback. Track p50 and p95 from accepted to private preview and separate provider and ingest time. | Freeze paid submits on cost drift and resume ingestion by existing job ID. |
 | Can clients trust reporting? | All fixture counts and money reconcile by currency. Attribute one primary source per inquiry at creation and show later touches separately. | Hide stale or invalid totals and rebuild from the event ledger. |
+| Can an agency explain its campaign? | Reconcile every hold, accepted use and recipient disposition. Report blocked work, time to approval, bookings and missing spend separately. | Pause new launches when an unexplained difference appears. |
 | Is the service safe? | Zero cross-client data, unauthorized dispatches, duplicated accepted effects and unexplained money discrepancies. | Halt affected rollout immediately and reconcile. |
 
 For a starting capacity test, seed 100 workspaces, 50k contacts in each of two busy clients, 10k active deals in one, 20 concurrent users and a 10k-recipient fake campaign. Measure on documented staging hardware for 30 minutes including a 5-minute warmup. Provisional p95 server targets on the measured window are 500 ms for the first 50 contacts and 800 ms for a deal move, plus p95 under 60 s for due internal jobs. Report sample size and avoid mixing provider latency into DB timing. Test a quiet client during the campaign.

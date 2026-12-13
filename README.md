@@ -4,7 +4,7 @@ An agency CRM for managing sales and creative work across client accounts. Start
 
 **Use fictional data only.** The local prototype includes sign-in and workspace grants. Keep the server on loopback. It defaults to an embedded database, supports [pooled PostgreSQL](docs/verification/postgres.md) and has no account recovery service.
 
-[Roadmap](docs/agency-crm/ROADMAP.md) · [80 implementation prompts](docs/agency-crm/backlog.csv) · [Inflect UI inventory](docs/inflect/) · [Mobile screenshot](docs/screens/phone.png)
+[Roadmap](docs/agency-crm/ROADMAP.md) · [Marketing research](docs/agency-crm/marketing-research.md) · [92 implementation prompts](docs/agency-crm/backlog.csv) · [Inflect UI inventory](docs/inflect/) · [Mobile screenshot](docs/screens/phone.png)
 
 ![Sales dashboard for the fictional Forma Studio workspace](docs/screens/overview.png)
 
@@ -99,6 +99,6 @@ Percentage floors apply to the listed server and lab code. Run `GROOVY_BASE_REVI
 
 ## Design and planning
 
-The [planning guide](docs/agency-crm/) connects the 20 phases to the CRM research, provider documentation, acceptance criteria and hardening assignments. It distinguishes planned capabilities from the working demo.
+The [planning guide](docs/agency-crm/) connects the 23 phases to the CRM, marketing automation and resource management research, provider documentation, acceptance criteria and hardening assignments. It distinguishes planned capabilities from the working demo.
 
 The complete `@inflect/ui` package is imported unchanged. The host supplies 200 UI, layout and hook source files with documented adaptations and omissions. CRM screens use English labels and USD amounts. Wider screen parity, internationalization and role-specific experiences remain in [UI01](docs/agency-crm/ui-port.md). The [upstream license](docs/inflect/LICENSE) and [notice](docs/inflect/NOTICE) are preserved for the imported sources.

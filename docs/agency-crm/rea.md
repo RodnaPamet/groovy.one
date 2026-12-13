@@ -2,6 +2,8 @@
 
 The analysis uses [morluto/rea](https://github.com/morluto/rea/tree/4acbc17e9058441e635265adefe10b968f2d8fe8) for Reverse Engineer Anything. It follows [the JavaScript analysis workflow](https://github.com/morluto/rea/blob/4acbc17e9058441e635265adefe10b968f2d8fe8/.agents/skills/reverse-engineer-anything/SKILL.md) with the actual [rea-agents 7.1.0 CLI](https://www.npmjs.com/package/rea-agents/v/7.1.0) on two public distribution packages. The source repositories were inspected directly.
 
+For the separate MAP, MRM and MWM investigation, see the [eight-product comparison](marketing-research.md) and [marketing evidence](marketing-evidence.json).
+
 ## What was measured
 
 | Published client | Parsed selection | Coverage |
