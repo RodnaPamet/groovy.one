@@ -156,6 +156,7 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
         [workspaceId, kind, id, opportunityId, version, actor],
       );
     }
+    return {id,version};
   }
   return { save, snapshot, findByEmail };
 }

@@ -676,6 +676,45 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
       );
     },
   );
+  await t.test(
+    "concurrent import retries produce one contact and one receipt",
+    async () => {
+      const input = {
+        source: "Booking fixture",
+        region: "BG",
+        rows: [
+          {
+            name: "Import concurrency",
+            email: "",
+            external: "replay",
+            phone: "0888 123 456",
+            company: "",
+            malformed: false,
+          },
+        ],
+      };
+      const run = (body: object) =>
+        store.manage(token, "studio", "imports", body) as Promise<
+          import("../../src/server/imports").Preview
+        >;
+      const { stamp, rows } = await run({ action: "preview", input });
+      assert.equal(rows[0].normalized?.phone, "+359888123456");
+      const commit = { action: "commit", input, stamp, choices: ["new"] };
+      const results = await Promise.all([run(commit), run(commit)]);
+      assert.deepEqual(results[0], results[1]);
+      assert.equal(results[0].rows[0].state, "created");
+      assert.equal(
+        (await root.query("SELECT * FROM crm.import_entry")).rows.length,
+        1,
+      );
+      assert.equal(
+        (await store.execute(token, "studio", "GET")).contacts.filter(
+          (c) => c.name === "Import concurrency",
+        ).length,
+        1,
+      );
+    },
+  );
   const fixture = {
     root,
     key,

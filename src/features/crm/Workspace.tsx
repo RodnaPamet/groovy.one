@@ -732,6 +732,7 @@ function Client({
           <People
             {...common}
             onDenied={onDenied}
+            onData={setData}
             editing={edit !== undefined}
             stage={stage}
             setStage={setStage}

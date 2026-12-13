@@ -268,6 +268,26 @@ for (const { width, height, theme } of profiles) {
         page.getByText("Maya Brooks", { exact: true }),
       ).toBeVisible();
       await capture("advanced-filter", "Contacts", button(page, "Save view"));
+      await button(page, "Back to contacts").tap();
+      await button(page, "Import CSV").tap();
+      await page.getByLabel("Source system").fill("Booking records");
+      await page
+        .getByLabel("CSV file")
+        .setInputFiles({
+          name: "contacts.csv",
+          mimeType: "text/csv",
+          buffer: Buffer.from(
+            "Name,Phone,Email\nJules West,+12025550100,jules@example.test",
+          ),
+        });
+      await button(page, "Preview import").tap();
+      const decision = page.getByLabel("Row 1 decision");
+      await decision.selectOption("new");
+      await capture(
+        "import-review",
+        "Contacts",
+        button(page, "Apply 1 decision"),
+      );
       await nav("Pipeline");
       await page.getByLabel("Show stage").selectOption("qualified");
       await capture(

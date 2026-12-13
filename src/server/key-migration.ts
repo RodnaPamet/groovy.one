@@ -1,3 +1,4 @@
+import { openReceipt, sealReceipt, type Entry } from "./import-receipt";
 import {
   phoneIndex,
   verifyPhoneIndex,
@@ -185,6 +186,19 @@ async function walk(
       );
   }
   if (currentSchema) {
+    for await (const row of batches<Entry>(
+      tx,
+      "SELECT * FROM crm.import_entry WHERE workspace_id=$1",
+      id,
+    )) {
+      const receipt = openReceipt(old, row);
+      checked++;
+      if (target)
+        await tx.query(
+          "UPDATE crm.import_entry SET batch_index=$3,alias_index=$4,receipt_enc=$5 WHERE workspace_id=$1 AND id=$2",
+          [id, row.id, ...sealReceipt(target.records, row, receipt)],
+        );
+    }
     for await (const row of batches<{ id: string; name_enc: Uint8Array }>(
       tx,
       "SELECT id,name_enc FROM crm.company WHERE workspace_id=$1",
@@ -255,7 +269,7 @@ export async function rotateWorkspace(
   expected: number,
 ) {
   await tx.exec(`LOCK TABLE crm.workspace_key, crm.contact, crm.opportunity,
-    crm.integration, crm.runway_render, iam.support_grant, jobs.outbox, crm.company, crm.record_item
+    crm.integration, crm.runway_render, iam.support_grant, jobs.outbox, crm.company, crm.record_item, crm.import_entry
     IN ACCESS EXCLUSIVE MODE NOWAIT`);
   await verifyKey(tx, root, true);
   const old = await active(tx, root, id);
@@ -263,7 +277,7 @@ export async function rotateWorkspace(
     `UPDATE crm.workspace_key SET status='retired'
      WHERE workspace_id=$1 AND generation=$2 AND status='active'
        AND (SELECT count(*) FROM pg_trigger WHERE tgfoid='crm.check_generation()'::regprocedure
-         AND tgname='active_generation' AND tgenabled='O')=7 RETURNING purpose`,
+         AND tgname='active_generation' AND tgenabled='O')=8 RETURNING purpose`,
     [id, expected],
   );
   if (changed.rows.length !== 3)

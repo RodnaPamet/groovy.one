@@ -1,0 +1,4 @@
+customer,source_id,email,phone,company
+"Oak, Jules",S-001,jules@example.test,+1 202 555 0186,Example Studio
+Parker Green,S-002,parker@example.test,+1 202 555 0186,Example Studio
+Needs correction,S-003,invalid,123,
