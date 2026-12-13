@@ -1,3 +1,4 @@
+import { importContacts, lockIdentities } from "./imports";
 import { recordRequest } from "./records";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
@@ -107,6 +108,16 @@ export async function bootstrap(db: Database, key: Buffer) {
       );
       await backfillPhones(tx, key);
     }
+    const imports = await tx.query(
+      "SELECT to_regclass('crm.import_entry') IS NULL AS pending",
+    );
+    if (imports.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "014-imports.sql"),
+          "utf8",
+        ),
+      );
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");
@@ -296,23 +307,45 @@ function createStore(
   async function manage(
     token: string,
     id: string,
-    area: "records" | "team" | "integrations" | "runway" | "jobs",
+    area: "imports" | "records" | "team" | "integrations" | "runway" | "jobs",
     body?: unknown,
   ) {
+    if (area === "imports")
+      return inWorkspace(
+        app,
+        token,
+        id,
+        async (tx, scope) => {
+          await lockIdentities(tx, id, true);
+          return importContacts(
+            tx,
+            id,
+            scope.actor,
+            await loadWorkspaceKey(tx, key, id, "records"),
+            body,
+          );
+        },
+        "admin",
+        "imports.access",
+        db,
+      );
     if (area === "records")
       return inWorkspace(
         app,
         token,
         id,
-        async (tx, scope) =>
-          recordRequest(
+        async (tx, scope) => {
+          if (["add", "remove"].includes((body as { action: string })?.action))
+            await lockIdentities(tx, id);
+          return recordRequest(
             tx,
             id,
             scope.actor,
             scope.workspaces.find((w) => w.id === id)!.role,
             await loadWorkspaceKey(tx, key, id, "records"),
             body,
-          ),
+          );
+        },
         "viewer",
         "records.access",
         db,
@@ -386,6 +419,7 @@ function createStore(
         token,
         id,
         async (tx, scope) => {
+          if (method !== "GET") await lockIdentities(tx, scope.id);
           const repository = crmRepository(
             tx,
             scope.id,

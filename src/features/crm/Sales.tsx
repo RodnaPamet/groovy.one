@@ -1,3 +1,4 @@
+import { ContactImport } from "./ContactImport";
 import { RecordSearch } from "./RecordPanels";
 import { useMemo, useState } from "react";
 import {
@@ -295,13 +296,16 @@ export function People({
   stage,
   setStage,
   editing,
+  onData,
   onDenied,
 }: Props & {
   editing: boolean;
+  onData: (data: CrmData) => void;
   onDenied: () => void;
   stage: string;
   setStage: (value: string) => void;
 }) {
+  const [importing, setImporting] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -315,6 +319,18 @@ export function People({
   const last = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
   const current = Math.min(page, last);
   const start = current * pageSize;
+  const workspace = data.workspaces.find((w) => w.id === data.workspaceId)!;
+  if (importing && workspace.role === "admin")
+    return (
+      <Card density="none" className="crm-panel list-panel">
+        <ContactImport
+          workspace={workspace}
+          onData={onData}
+          onDenied={onDenied}
+          close={() => setImporting(false)}
+        />
+      </Card>
+    );
   return (
     <Card density="none" className="crm-panel list-panel">
       <div className="crm-filters">
@@ -370,10 +386,19 @@ export function People({
         >
           {advanced ? "Back to contacts" : "Advanced filters"}
         </Button>
+        {!advanced && workspace.role === "admin" && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setImporting(true)}
+          >
+            Import CSV
+          </Button>
+        )}
       </div>
       {advanced ? (
         <RecordSearch
-          workspace={data.workspaces.find((w) => w.id === data.workspaceId)!}
+          workspace={workspace}
           onDenied={onDenied}
           editing={editing}
         >

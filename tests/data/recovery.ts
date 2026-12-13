@@ -1,3 +1,4 @@
+import { openReceipt, type Entry } from "../../src/server/import-receipt";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -61,6 +62,12 @@ async function generation(db: Transaction) {
 async function verifyCurrent(db: Transaction, key: Buffer) {
   assert.deepEqual(await generation(db), [2, 2, 2]);
   const records = await loadWorkspaceKey(db, key, workspace, "records");
+  const { rows: receipts } = await db.query<Entry>(
+    "SELECT * FROM crm.import_entry WHERE workspace_id=$1",
+    [workspace],
+  );
+  assert.equal(receipts.length, 1);
+  assert.equal(openReceipt(records, receipts[0]).external, "replay");
   const person = await crmRepository(db, workspace, records).findByEmail(
     email.toUpperCase(),
   );

@@ -2,8 +2,6 @@ import { digest } from "./credentials";
 import { type CrmStore, demoStore } from "./store";
 import { CrmError, requireWorkspace } from "./validation";
 
-const maxBytes = 32 * 1024;
-
 function checkAccess(request: Request, area: Area) {
   const url = new URL(request.url);
   const host = request.headers.get("host") || url.host;
@@ -38,7 +36,8 @@ function checkAccess(request: Request, area: Area) {
   return { origin, workspace: ids[0] ?? "" };
 }
 
-async function readJson(request: Request): Promise<unknown> {
+async function readJson(request: Request, area: Area): Promise<unknown> {
+  const limit = area === "imports" ? 256 : 32;
   if (
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
     "application/json"
@@ -53,12 +52,12 @@ async function readJson(request: Request): Promise<unknown> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBytes) {
+      if (size > limit * 1024) {
         await reader.cancel();
         throw new CrmError(
           413,
           "BODY_TOO_LARGE",
-          "The request exceeds 32 KiB.",
+          "The request exceeds " + limit + " KiB.",
         );
       }
       chunks.push(value);
@@ -104,6 +103,7 @@ function sessionCookie(headers: Headers) {
 }
 
 type Area =
+  | "imports"
   | "records"
   | "support"
   | "jobs"
@@ -133,7 +133,7 @@ export async function handleCrm(
     }
     const { workspace, origin } = checkAccess(request, area);
     const token = sessionCookie(request.headers);
-    const body = method === "GET" ? undefined : await readJson(request);
+    const body = method === "GET" ? undefined : await readJson(request, area);
     const protectedAction =
       area !== "session" ||
       (body as { action?: string } | null)?.action === "logout";
