@@ -36,13 +36,14 @@ type Page = {
 };
 type Context = { workspace: Workspace; onDenied: () => void };
 
-function usePanel<T>(
+export function usePanel<T, Command extends { action: string } = RecordCommand>(
   { workspace, onDenied }: Context,
-  query: RecordCommand,
+  query: Command,
   paused = false,
+  area: "records" | "preferences" = "records",
 ) {
   const request = useSessionRequest();
-  const url = "/api/records?workspace=" + encodeURIComponent(workspace.id);
+  const url = "/api/" + area + "?workspace=" + encodeURIComponent(workspace.id);
   const [data, setData] = useState<T>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -66,7 +67,7 @@ function usePanel<T>(
       });
     return () => controller.abort();
   }, [request, url, serialized, revision, paused, onDenied]);
-  async function act(cmd: RecordCommand) {
+  async function act(cmd: Command) {
     if (writing.current) return false;
     writing.current = true;
     setBusy(true);
@@ -81,7 +82,10 @@ function usePanel<T>(
           }),
         );
         link.href = object;
-        link.download = "contact-fields.json";
+        link.download =
+          area === "preferences"
+            ? "contact-preferences.json"
+            : "contact-fields.json";
         link.click();
         setTimeout(() => URL.revokeObjectURL(object), 1000);
       } else setRevision((n) => n + 1);

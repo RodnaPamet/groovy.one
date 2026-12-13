@@ -715,6 +715,46 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
       );
     },
   );
+  await t.test(
+    "concurrent preference decisions yield one event and one invalidation",
+    async () => {
+      const [person] = (
+        await store.execute(token, "studio", "GET")
+      ).contacts.filter((c) => c.name === "Import concurrency");
+      const run = (body: object) =>
+        store.manage(token, "studio", "preferences", body) as Promise<
+          import("../../src/server/preferences").PreferenceView
+        >;
+      const query = {
+        action: "check",
+        contactId: person.id,
+        sender: "main",
+        purpose: "marketing",
+      };
+      const view = await run(query);
+      const change = {
+        ...query,
+        point: view.selected,
+        revision: view.revision,
+        action: "suppress",
+        policy: "v2",
+        evidence: "review-1",
+      };
+      const attempts = await Promise.allSettled([run(change), run(change)]);
+      assert.equal(attempts.filter((r) => r.status === "fulfilled").length, 1);
+      const rejected = attempts.find((r) => r.status === "rejected")!;
+      assert.equal(rejected.reason.code, "PREFERENCE_CHANGED");
+      assert.equal((await run(query)).reason, "suppressed");
+      assert.equal(
+        (
+          await root.query(
+            "SELECT * FROM jobs.outbox WHERE kind='preference.changed'",
+          )
+        ).rows.length,
+        1,
+      );
+    },
+  );
   const fixture = {
     root,
     key,

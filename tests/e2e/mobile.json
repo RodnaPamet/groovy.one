@@ -4,5 +4,5 @@
     {"width": 360, "height": 780, "theme": "light"},
     {"width": 390, "height": 844, "theme": "light"}
   ],
-  "states": ["drawer", "contact-cards", "selection", "contact-sheet", "relationships", "advanced-filter", "import-review", "stage", "connection", "brief", "paid-review", "quote", "approval"]
+  "states": ["drawer", "contact-cards", "selection", "contact-sheet", "relationships", "preferences", "advanced-filter", "import-review", "stage", "connection", "brief", "paid-review", "quote", "approval"]
 }

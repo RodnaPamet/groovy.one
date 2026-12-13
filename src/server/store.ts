@@ -1,3 +1,4 @@
+import { preferences } from "./preferences";
 import { importContacts, lockIdentities } from "./imports";
 import { recordRequest } from "./records";
 import { randomUUID } from "node:crypto";
@@ -115,6 +116,16 @@ export async function bootstrap(db: Database, key: Buffer) {
       await tx.exec(
         await readFile(
           path.join(process.cwd(), "db", "014-imports.sql"),
+          "utf8",
+        ),
+      );
+    const preferences = await tx.query(
+      "SELECT to_regclass('crm.preference_event') IS NULL AS pending",
+    );
+    if (preferences.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "015-preferences.sql"),
           "utf8",
         ),
       );
@@ -307,17 +318,24 @@ function createStore(
   async function manage(
     token: string,
     id: string,
-    area: "imports" | "records" | "team" | "integrations" | "runway" | "jobs",
+    area:
+      | "preferences"
+      | "imports"
+      | "records"
+      | "team"
+      | "integrations"
+      | "runway"
+      | "jobs",
     body?: unknown,
   ) {
-    if (area === "imports")
+    if (area === "imports" || area === "preferences")
       return inWorkspace(
         app,
         token,
         id,
         async (tx, scope) => {
           await lockIdentities(tx, id, true);
-          return importContacts(
+          return (area === "imports" ? importContacts : preferences)(
             tx,
             id,
             scope.actor,
@@ -326,7 +344,7 @@ function createStore(
           );
         },
         "admin",
-        "imports.access",
+        area === "imports" ? "imports.access" : "preferences.access",
         db,
       );
     if (area === "records")

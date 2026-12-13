@@ -1,3 +1,4 @@
+import { Preferences } from "./Preferences";
 import { RecordDetails } from "./RecordPanels";
 import styles from "./RecordPanels.module.css";
 import { useEffect, useRef, useState } from "react";
@@ -29,7 +30,11 @@ export default function Editor({
   close: () => void;
   save: (change: ContactInput | ContactUpdate) => Promise<void>;
 }) {
-  const [related, setRelated] = useState(false);
+  const [panel, setPanel] = useState<"details" | "activity" | "preferences">(
+    "details",
+  );
+  const related = panel !== "details";
+  const workspace = data.workspaces.find((w) => w.id === data.workspaceId)!;
   const keyboard = useKeyboardInset();
   useEffect(() => {
     const field = document.activeElement;
@@ -84,24 +89,44 @@ export default function Editor({
             <button
               type="button"
               aria-pressed={!related}
-              onClick={() => setRelated(false)}
+              onClick={() => setPanel("details")}
             >
               Details
             </button>
             <button
               type="button"
               disabled={saving}
-              aria-pressed={related}
-              onClick={() => setRelated(true)}
+              aria-label="Relationships & activity"
+              aria-pressed={panel === "activity"}
+              onClick={() => setPanel("activity")}
             >
-              Relationships &amp; activity
+              <span className={styles.fullLabel}>Relationships &amp; </span>
+              Activity
             </button>
+            {workspace.role === "admin" && (
+              <button
+                type="button"
+                disabled={saving}
+                aria-pressed={panel === "preferences"}
+                onClick={() => setPanel("preferences")}
+              >
+                Preferences
+              </button>
+            )}
           </div>
         )}
-        {related && contact && (
+        {panel === "preferences" && contact && workspace.role === "admin" && (
+          <Preferences
+            contactName={contact.name}
+            workspace={workspace}
+            contactId={contact.id}
+            onDenied={onDenied}
+          />
+        )}
+        {panel === "activity" && contact && (
           <RecordDetails
             contactId={contact.id}
-            workspace={data.workspaces.find((w) => w.id === data.workspaceId)!}
+            workspace={workspace}
             onDenied={onDenied}
           />
         )}
@@ -266,7 +291,7 @@ export default function Editor({
             type="button"
             disabled={saving}
             variant="secondary"
-            onClick={related ? () => setRelated(false) : close}
+            onClick={related ? () => setPanel("details") : close}
           >
             {related ? "Back to details" : readOnly ? "Close" : "Cancel"}
           </Button>
