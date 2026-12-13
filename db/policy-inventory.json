@@ -31,6 +31,7 @@
         "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
       ],
       "policies": [
+        "active_contact RESTRICTIVE ALL TO public USING (NOT retired) CHECK (NOT retired)",
         "insert_granted PERMISSIVE INSERT TO app_user CHECK crm.has_access(workspace_id, 'editor'::text)",
         "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)",
         "temporary_read PERMISSIVE SELECT TO support_viewer USING crm.support_allowed(workspace_id)",
@@ -38,6 +39,21 @@
       ],
       "triggers": [
         "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.contact FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
+      ]
+    },
+    {
+      "name": "crm.disposition",
+      "scope": "workspace",
+      "grants": [
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (actor_id) REFERENCES iam.account(id)",
+        "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)",
+        "FOREIGN KEY (workspace_id, entry_id) REFERENCES crm.import_entry(workspace_id, id)"
+      ],
+      "policies": [
+        "disposition_read PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)"
       ]
     },
     {
@@ -171,6 +187,7 @@
         "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)"
       ],
       "policies": [
+        "active_subject RESTRICTIVE INSERT TO app_user CHECK ((contact_id IS NULL) OR (EXISTS ( SELECT\n   FROM crm.contact c\n  WHERE ((c.workspace_id = record_item.workspace_id) AND (c.id = record_item.contact_id)))))",
         "audience RESTRICTIVE ALL TO app_user USING (((NOT restricted) OR crm.has_access(workspace_id, 'admin'::text)) AND ((kind <> 'view'::text) OR ((actor_id)::text = current_setting('app.actor_id'::text, true))))",
         "entry_create PERMISSIVE INSERT TO app_user CHECK (((actor_id)::text = current_setting('app.actor_id'::text, true)) AND crm.has_access(workspace_id, 'editor'::text))",
         "entry_delete PERMISSIVE DELETE TO app_user USING ((kind <> 'note'::text) AND crm.has_access(workspace_id, 'editor'::text))",

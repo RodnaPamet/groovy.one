@@ -41,6 +41,11 @@ test("CSV mapping and review resume without merging shared phones", async ({
         mimeType: "text/csv",
         buffer,
       });
+    await upload(
+      Buffer.from("name;email\nPerson;sample@example.test", "utf16le"),
+    );
+    await expect(page.getByText(/Use a UTF-8 CSV/)).toBeVisible();
+    await expect(button("Preview import")).toHaveCount(0);
     await upload(Buffer.from([0xff, 0xff]));
     await expect(page.getByText(/Use a UTF-8 CSV/)).toBeVisible();
     await upload(Buffer.from(csv));

@@ -119,6 +119,8 @@ export async function verifyInventory(db: Transaction) {
   const expected = Object.entries(fields).flatMap(([group, tables]) =>
     Object.entries(tables).flatMap(([table, columns]) =>
       columns.split(" ").map((column) => {
+        if (group === "workspaceDigestArrays")
+          return table + "." + column + " text[]";
         const binary = !["operational", "visibleLabels", "digests"].includes(
           group,
         );
@@ -128,7 +130,8 @@ export async function verifyInventory(db: Transaction) {
   );
   const actual = await db.query<{ field: string }>(`
     SELECT n.nspname||'.'||c.relname||'.'||a.attname||
-      CASE WHEN a.atttypid='bytea'::regtype THEN ' bytea' ELSE '' END AS field
+      CASE WHEN a.atttypid='bytea'::regtype THEN ' bytea'
+           WHEN a.atttypid='text[]'::regtype THEN ' text[]' ELSE '' END AS field
     FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
       JOIN pg_namespace n ON n.oid=c.relnamespace
     WHERE ${schemas} AND c.relkind IN ('r','p','v','m','f') AND a.attnum>0 AND NOT a.attisdropped
