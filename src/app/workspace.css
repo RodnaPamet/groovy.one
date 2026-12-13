@@ -1,3 +1,6 @@
+:root {
+  --workspace-inset: env(safe-area-inset-bottom, 0px);
+}
 body {
   --ink: var(--content-emphasis);
   --dim: var(--content-muted);
@@ -245,7 +248,7 @@ aside[data-collapsed="true"] .demo-note {
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
-  padding: 3px clamp(0px, 1vw, 22px) 28px;
+  padding: 3px clamp(0px, 1vw, 22px) calc(28px + var(--workspace-inset));
   color: var(--ink);
 }
 .groovy-head,
@@ -504,7 +507,34 @@ aside[data-collapsed="true"] .demo-note {
   flex: none;
 }
 .list-panel {
-  overflow: hidden;
+  /* Keep the card selection toolbar sticky against the viewport. */
+  overflow: clip;
+}
+.contact-pages {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 14px;
+  font-size: 13px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.contact-pages span { margin-right: auto; }
+.selected-value {
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.groovy-table [data-placement="dock"] {
+  padding-bottom: var(--workspace-inset);
+}
+[data-sheet-direction="bottom"] {
+  --sheet-bottom: max(8px, var(--workspace-inset));
+}
+[data-sheet-direction="left"], [data-sheet-direction="right"] {
+  bottom: max(8px, var(--workspace-inset));
+  top: max(8px, env(safe-area-inset-top));
 }
 .list-panel .section-title {
   padding: 17px 22px;
@@ -817,8 +847,8 @@ aside[data-collapsed="true"] .demo-note {
 }
 @media (max-width: 767px) {
   .groovy-toolbar {
-    min-height: 56px;
-    padding: 0 10px;
+    min-height: calc(56px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
     gap: 4px;
   }
   .groovy-toolbar button:first-child {
@@ -839,7 +869,7 @@ aside[data-collapsed="true"] .demo-note {
     margin-inline: auto;
   }
   .groovy-page {
-    padding-inline: 0;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     gap: 14px;
   }
   .groovy-head p {
@@ -933,6 +963,9 @@ aside[data-collapsed="true"] .demo-note {
   }
 }
 @media (pointer: coarse) {
+  .contact-pages button,
+  .crm-filters select,
+  .crm-filters label,
   .crm-primary,
   .crm-actions button,
   .groovy-icon,
@@ -943,6 +976,9 @@ aside[data-collapsed="true"] .demo-note {
   .crm-form select {
     min-height: 44px;
   }
+  .crm-filters select,
+  .board-filter select,
+  .board-lane select,
   .crm-form :is(input, textarea, select),
   .groovy-find input,
   .crm-filters input {

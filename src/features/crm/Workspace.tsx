@@ -777,7 +777,9 @@ function Client({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && matchesFound.length) {
+                  if (e.key === "Enter" && matchesFound.length && !e.nativeEvent.isComposing) {
+                    // Consume Enter before the new sheet focuses its Close button.
+                    e.preventDefault();
                     setFind(false);
                     setEdit(matchesFound[0]);
                   }

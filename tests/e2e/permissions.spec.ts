@@ -87,6 +87,14 @@ test("an invite grants access to one client, promotion enables edits and revocat
     await expect(member.getByLabel("Full name")).toBeDisabled();
     await expect(button(member, "Save changes")).toHaveCount(0);
 
+    await member.setViewportSize({ width: 360, height: 780 });
+    await expect(member.getByRole("dialog")).toHaveAttribute(
+      "data-sheet-direction",
+      "bottom",
+    );
+    await expect(member.getByLabel("Full name")).toBeDisabled();
+    await expect(button(member, "Save changes")).toHaveCount(0);
+    await member.setViewportSize({ width: 1280, height: 820 });
     await member.goto("/?workspace=harbor");
     const noAccess = member.getByRole("heading", {
       name: "No workspace access",
@@ -152,6 +160,12 @@ test("an invite grants access to one client, promotion enables edits and revocat
 
     await member.getByRole("button", { name: /^Member edit/ }).click();
     await member.getByLabel("Notes").fill("Should never commit");
+    await member.setViewportSize({ width: 360, height: 780 });
+    await expect(member.getByRole("dialog")).toHaveAttribute(
+      "data-sheet-direction",
+      "bottom",
+    );
+    await expect(member.getByLabel("Notes")).toHaveValue("Should never commit");
     await manage.click();
     await button(owner, "Revoke access").click();
 

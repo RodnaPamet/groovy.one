@@ -1,0 +1,15 @@
+{
+  "specFiles": 11,
+  "cases": 29,
+  "behaviors": {
+    "navigation drawer": ["src/components/layout/MobileNavDrawer.tsx", "crm.spec.ts", "drawer, contact sheet, stage controls and studio fit the phone"],
+    "contact sheet": ["src/components/ui/sheet.tsx", "responsive.spec.ts", "contact selection and an open edit survive both breakpoints and submit once"],
+    "card fallback": ["src/components/ui/table/data-table-cards.tsx", "responsive.spec.ts", "contact selection and an open edit survive both breakpoints and submit once"],
+    "selection toolbar": ["src/components/ui/table/selection-toolbar.tsx", "responsive.spec.ts", "contact selection and an open edit survive both breakpoints and submit once"],
+    "client switcher": ["src/features/crm/Workspace.tsx", "navigation.spec.ts", "two tabs stay scoped when Back cancels a late CRM response"],
+    "write permissions": ["src/features/access/Team.tsx", "permissions.spec.ts", "an invite grants access to one client, promotion enables edits and revocation blocks the active session"],
+    "connection controls": ["src/features/integrations/Integrations.tsx", "integrations.spec.ts", "on a phone a Scenario outage can be resolved and a Runway key rotated independently"],
+    "concept approval": ["src/features/studio/Studio.tsx", "crm.spec.ts", "Runway Gen-4.5 simulation stays local on a phone"],
+    "paid approval": ["src/features/studio/RunwayPilot.tsx", "crm.spec.ts", "Runway paid review requires explicit approval for the exact prompt and resumes by task"]
+  }
+}

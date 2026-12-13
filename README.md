@@ -56,7 +56,7 @@ As a client admin, open **Operations** after creating or editing a contact. The 
 ### Explore the sales workflow
 
 1. Choose a client in the top bar. The sample clients are **Forma Studio** and **Harbor Dental**. Switch the overview between deal counts and amounts, then select a stage to see its contacts.
-2. **Add contact** creates a person and one opportunity. Edit the person, filter by stage or use Ctrl/⌘ K to find a record. Reload to verify saved changes.
+2. **Add contact** creates a person and one opportunity. Edit the person, filter by stage or use Ctrl/⌘ K to find a record. In **Contacts**, select rows to total their deal value. [Phone cards and desktop tables](docs/verification/F01-C.md) share the same selection when you resize. Reload to verify saved changes.
 3. In the [pipeline](docs/screens/pipeline.png), drag a deal between stages or use its stage selector. On phones, use **Show stage** to browse the board.
 4. In [Creative Studio](docs/screens/creative-studio.png), edit the brief, change the palette, choose Higgsfield, Scenario or Runway Gen-4.5 and review a simulated estimate. Cancel a queued simulation or approve the sample concept.
 
@@ -88,10 +88,11 @@ npm run verify
 | `npm run typecheck` and `npm run typecheck:ui` | Check the Next.js app and the complete UI workspace. |
 | `npm run test:data` | Test the route handlers and real SQL policies, persistence, failed transactions, encryption and validation. Enforce [server coverage floors](.c8rc.json). |
 | `npm run test:contracts` | Exercise all three provider contracts, database boundaries and private download links with [per-file coverage floors](tools/contract-lab/.c8rc.json). |
-| `npm run verify:coverage` | Read both reports, reject missing or untested modules and compare the floors with a supplied base commit. |
+| `npm run verify:coverage` | Read both reports, check the five [server groups](tests/coverage-groups.json), reject untested modules and compare floors with a supplied base commit. |
 | `npm run build` then `npm run test:e2e` | Build and test desktop and phone workflows in Chromium. The suite starts a separate server on port 3219 with a temporary database. |
+| `npm run verify:browser` | Require the full Playwright report, [registered behaviors](tests/browser-inventory.json) and all [mobile captures](tests/e2e/mobile.json). |
 
-Coverage floors apply only to the listed server and lab code. Run `GROOVY_BASE_REVISION=$(git rev-parse origin/main) npm run verify` on a feature branch to reject lowered floors. Raise the floors when coverage improves. The broader mobile, accessibility and UI coverage goals are in the [quality plan](docs/agency-crm/mobile-quality.md).
+Percentage floors apply to the listed server and lab code. Run `GROOVY_BASE_REVISION=$(git rev-parse origin/main) npm run verify` on a feature branch to reject lowered floors. Raise the floors when coverage improves. The broader mobile, accessibility and UI coverage goals are in the [quality plan](docs/agency-crm/mobile-quality.md).
 
 ## Design and planning
 

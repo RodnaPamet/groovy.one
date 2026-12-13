@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@inflect/ui/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useKeyboardInset } from "@/lib/hooks/use-keyboard-inset";
 import { Sheet } from "@/components/ui/sheet";
 import type {
   Contact,
@@ -24,6 +25,15 @@ export default function Editor({
   close: () => void;
   save: (change: ContactInput | ContactUpdate) => Promise<void>;
 }) {
+  const keyboard = useKeyboardInset();
+  useEffect(() => {
+    const field = document.activeElement;
+    if (keyboard.isOpen && field?.closest("#contact-form")) {
+      field.scrollIntoView({ block: "nearest" });
+    }
+  }, [keyboard.isOpen, keyboard.visibleHeight, keyboard.inset]);
+
+  const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const opp = contact?.opportunity;
@@ -42,6 +52,20 @@ export default function Editor({
     <Sheet
       open
       size="md"
+      autoFocus
+      // Position the sheet once. Combining Vaul repositioning with the
+      // default keyboard padding would subtract the keyboard twice.
+      repositionInputs={false}
+      contentProps={{
+        style: keyboard.isOpen
+          ? {
+              top: "auto",
+              bottom: keyboard.inset + 8,
+              height: Math.max(0, keyboard.visibleHeight - 16),
+              paddingBottom: 0,
+            }
+          : undefined,
+      }}
       title={heading}
       onOpenChange={(open) => {
         if (!open && !saving) close();
@@ -54,7 +78,8 @@ export default function Editor({
           id="contact-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (saving || readOnly) return;
+            if (submitting.current || readOnly) return;
+            submitting.current = true;
             const f = new FormData(e.currentTarget);
             const get = (k: string) => String(f.get(k) ?? "").trim();
             const fields = {
@@ -82,6 +107,7 @@ export default function Editor({
               setError(
                 e instanceof Error ? e.message : "Save failed. Try again.",
               );
+              submitting.current = false;
               setSaving(false);
             }
           }}

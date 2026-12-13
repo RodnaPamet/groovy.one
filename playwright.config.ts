@@ -27,6 +27,8 @@ export default defineConfig({
   timeout: 55_000,
   expect: { timeout: 15_000 },
   workers: 1,
+  forbidOnly: !!process.env.CI,
+  reporter: [["list"], ["json", { outputFile: "test-results/browser.json" }]],
   use: {
     baseURL,
     storageState: join(directory, "session.json"),
