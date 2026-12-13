@@ -10,6 +10,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
+import { Button } from "@inflect/ui/components/ui/button";
 import { Card } from "@inflect/ui/components/ui/card";
 import { DataTable, createColumns } from "@/components/ui/table/data-table";
 import type { Contact, CrmData, Stage } from "@/server/types";
@@ -103,7 +104,21 @@ function List({
   return (
     <div className="groovy-table">
       <DataTable
-        selectionEnabled={false}
+        selectionEnabled={detail}
+        selectionControls={
+          detail
+            ? (table) => {
+                const selected = table
+                  .getSelectedRowModel()
+                  .rows.map((row) => row.original);
+                return (
+                  <strong className="selected-value" aria-live="polite">
+                    Deal value · {money(total(selected))}
+                  </strong>
+                );
+              }
+            : undefined
+        }
         data={rows}
         columns={columns}
         getRowId={(c) => c.id}
@@ -271,6 +286,8 @@ export function Overview({
   );
 }
 
+const pageSize = 10;
+
 export function People({
   data,
   edit,
@@ -278,6 +295,7 @@ export function People({
   setStage,
 }: Props & { stage: string; setStage: (value: string) => void }) {
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
   const [sort, setSort] = useState("recent");
   const rows = data.contacts.filter(
     (c) => (!stage || c.opportunity.stageId === stage) && matches(c, query),
@@ -285,6 +303,9 @@ export function People({
   if (sort === "value")
     rows.sort((a, b) => b.opportunity.value - a.opportunity.value);
   if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name));
+  const last = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
+  const current = Math.min(page, last);
+  const start = current * pageSize;
   return (
     <Card density="none" className="crm-panel list-panel">
       <div className="crm-filters">
@@ -295,13 +316,19 @@ export function People({
             placeholder="Search contacts…"
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setQuery(e.target.value);
+            }}
           />
         </label>
         <select
           aria-label="Filter by stage"
           value={stage}
-          onChange={(e) => setStage(e.target.value)}
+          onChange={(e) => {
+            setPage(0);
+            setStage(e.target.value);
+          }}
         >
           <option value="">All stages</option>
           {data.stages.map((s) => (
@@ -313,14 +340,44 @@ export function People({
         <select
           aria-label="Sort contacts"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={(e) => {
+            setPage(0);
+            setSort(e.target.value);
+          }}
         >
           <option value="recent">Newest first</option>
           <option value="name">Name A–Z</option>
           <option value="value">Highest value</option>
         </select>
       </div>
-      <List rows={rows} stages={data.stages} edit={edit} detail />
+      {last > 0 && (
+        <nav className="contact-pages" aria-label="Contact pages">
+          <span aria-live="polite">
+            {start + 1}–{Math.min(start + pageSize, rows.length)} of{" "}
+            {rows.length}
+          </span>
+          <Button
+            variant="secondary"
+            disabled={!current}
+            onClick={() => setPage(current - 1)}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={current === last}
+            onClick={() => setPage(current + 1)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
+      <List
+        rows={rows.slice(start, start + pageSize)}
+        stages={data.stages}
+        edit={edit}
+        detail
+      />
     </Card>
   );
 }

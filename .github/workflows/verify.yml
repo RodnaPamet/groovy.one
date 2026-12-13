@@ -2,6 +2,8 @@ name: Verify
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 
@@ -25,7 +27,7 @@ jobs:
     env:
       GROOVY_TEST_POSTGRES: postgres://postgres:local-ci-only@127.0.0.1:5432/postgres
       NEXT_TELEMETRY_DISABLED: '1'
-      GROOVY_BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.before }}
+      GROOVY_BASE_REVISION: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:

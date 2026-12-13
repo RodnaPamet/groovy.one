@@ -1,0 +1,22 @@
+{
+  "useCases": {
+    "sources": ["crm","identity","integrations","portfolio","runway","setup","staff","support","team"],
+    "branches": 79, "functions": 81, "lines": 88, "statements": 87
+  },
+  "policies": {
+    "sources": ["validation","providers","protection","workspace-keys","key-binding"],
+    "branches": 86, "functions": 95, "lines": 93, "statements": 92
+  },
+  "events": {
+    "sources": ["jobs"],
+    "branches": 75, "functions": 60, "lines": 78, "statements": 77
+  },
+  "library": {
+    "sources": ["credentials","key-source","key-migration","postgres","store","http"],
+    "branches": 78, "functions": 81, "lines": 89, "statements": 88
+  },
+  "remainder": {
+    "sources": [],
+    "branches": 79, "functions": 81, "lines": 87, "statements": 85
+  }
+}

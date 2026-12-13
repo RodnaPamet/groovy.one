@@ -1,0 +1,8 @@
+{
+  "profiles": [
+    {"width": 390, "height": 844, "theme": "dark"},
+    {"width": 360, "height": 780, "theme": "light"},
+    {"width": 390, "height": 844, "theme": "light"}
+  ],
+  "states": ["drawer", "contact-cards", "selection", "contact-sheet", "stage", "connection", "brief", "paid-review", "quote", "approval"]
+}
