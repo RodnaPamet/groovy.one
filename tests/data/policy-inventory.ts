@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fields from "../../db/field-inventory.json";
 import inventory from "../../db/policy-inventory.json";
 import type { Transaction } from "../../src/server/types";
 
@@ -114,6 +115,28 @@ export async function verifyInventory(db: Transaction) {
     Object.keys(relations).sort(),
     inventory.relations.map((entry) => entry.name).sort(),
     "Every database relation needs exactly one classification",
+  );
+  const expected = Object.entries(fields).flatMap(([group, tables]) =>
+    Object.entries(tables).flatMap(([table, columns]) =>
+      columns.split(" ").map((column) => {
+        const binary = !["operational", "visibleLabels", "digests"].includes(
+          group,
+        );
+        return table + "." + column + (binary ? " bytea" : "");
+      }),
+    ),
+  );
+  const actual = await db.query<{ field: string }>(`
+    SELECT n.nspname||'.'||c.relname||'.'||a.attname||
+      CASE WHEN a.atttypid='bytea'::regtype THEN ' bytea' ELSE '' END AS field
+    FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+      JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE ${schemas} AND c.relkind IN ('r','p','v','m','f') AND a.attnum>0 AND NOT a.attisdropped
+  `);
+  assert.deepEqual(
+    actual.rows.map((r) => r.field).sort(),
+    expected.sort(),
+    "Every field needs exactly one classification and the reviewed storage type",
   );
   for (const entry of inventory.relations) {
     const { name, scope } = entry;

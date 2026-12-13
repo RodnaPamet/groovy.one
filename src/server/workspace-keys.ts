@@ -15,15 +15,20 @@ function context(id: string, purpose: Purpose, generation: number) {
   );
 }
 
-export async function provisionKeys(tx: Transaction, root: Buffer, id: string) {
+export async function provisionKeys(
+  tx: Transaction,
+  root: Buffer,
+  id: string,
+  generation = 1,
+) {
   const kek = wrappingKey(root);
   for (const purpose of ["records", "integration", "support"] as const) {
     const dek = randomBytes(32);
     try {
-      const wrapped = encrypt(kek, context(id, purpose, 1), dek);
+      const wrapped = encrypt(kek, context(id, purpose, generation), dek);
       await tx.query(
-        "INSERT INTO crm.workspace_key(workspace_id,purpose,generation,wrapping_key,status,wrapped) VALUES($1,$2,1,'local-v1','active',$3)",
-        [id, purpose, wrapped],
+        "INSERT INTO crm.workspace_key(workspace_id,purpose,generation,wrapping_key,status,wrapped) VALUES($1,$2,$3,'local-v1','active',$4)",
+        [id, purpose, generation, wrapped],
       );
     } finally {
       dek.fill(0);

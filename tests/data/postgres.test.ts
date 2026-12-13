@@ -1,3 +1,4 @@
+import { rehearseRotation, rehearseRestore } from "./recovery";
 import { integrations, type Integration } from "../../src/server/integrations";
 import { loadWorkspaceKey } from "../../src/server/workspace-keys";
 import { verifyInventory, verifyRoles } from "./policy-inventory";
@@ -74,6 +75,11 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
           "ALTER POLICY read_granted ON crm.contact USING (false)",
           /crm.contact policies/,
         ],
+        ["ALTER TABLE crm.contact ADD COLUMN extra text", /Every field/],
+        [
+          "ALTER TABLE crm.contact DISABLE TRIGGER active_generation",
+          /contact triggers/,
+        ],
         ["REVOKE INSERT ON iam.audit FROM access_user", /iam.audit grants/],
         [
           "ALTER VIEW iam.effective_access RESET (security_invoker)",
@@ -130,8 +136,8 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
   const app = postgres(appUrl, 1),
     worker = postgres(workerUrl, 1);
   t.after(async () => {
-    await app.close();
-    await worker.close();
+    if (!app.closed) await app.close();
+    if (!worker.closed) await worker.close();
   });
   assert.equal(app.closed, false);
   assert.equal((await app.query("RESET ROLE")).affectedRows, 0);
@@ -145,7 +151,9 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
     });
   }
   const store = await openStore(dir, appUrl, identityUrl);
-  t.after(() => store.close());
+  t.after(async () => {
+    if (!store.db.closed) await store.close();
+  });
   const token = await registerOwner(store, dir);
   // Exercise the same pool selection as the Next.js routes, including a
   // second instance using its default data directory and an external key.
@@ -158,7 +166,9 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
     process.env.GROOVY_IDENTITY_URL = identityUrl;
     const runtime = await demoStore();
     assert.equal(await demoStore(), runtime);
-    t.after(() => runtime.close());
+    t.after(async () => {
+      if (!runtime.db.closed) await runtime.close();
+    });
     assert.equal(
       (await runtime.execute(token, "studio", "GET")).contacts.length,
       20,
@@ -271,8 +281,23 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
       );
     },
   );
+  await t.test(
+    "raw writes cannot substitute stale generation headers",
+    async () => {
+      await assert.rejects(
+        inWorkspace(app, token, "studio", (tx) =>
+          tx.query(
+            "UPDATE crm.contact SET notes_enc=set_byte(notes_enc,4,2) WHERE workspace_id='studio'",
+          ),
+        ),
+        { code: "23514" },
+      );
+    },
+  );
   const worker2 = postgres(workerUrl, 1);
-  t.after(() => worker2.close());
+  t.after(async () => {
+    if (!worker2.closed) await worker2.close();
+  });
   const leases = await Promise.all([claim(worker), claim(worker2)]);
   assert.ok(leases[0] && leases[1]);
   assert.notEqual(leases[0].id, leases[1].id);
@@ -500,6 +525,21 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
         ).affectedRows,
         0,
       );
+      if (i % 10 < 2) {
+        // Both a conflicting insert and an ordinary update must stay scoped.
+        const upsert = `INSERT INTO crm.contact
+          SELECT $1,id,name_enc,email_enc,phone_enc,company_enc,owner_enc,source_enc,notes_enc,email_index,version,created_at
+          FROM crm.contact WHERE workspace_id=$2 ORDER BY id LIMIT 1
+          ON CONFLICT (workspace_id,id) DO UPDATE SET notes_enc=excluded.notes_enc RETURNING workspace_id`;
+        assert.deepEqual((await tx.query(upsert, [id, id])).rows, [
+          { workspace_id: id },
+        ]);
+        await tx.exec("SAVEPOINT denied");
+        await assert.rejects(tx.query(upsert, [foreign, id]), {
+          code: "42501",
+        });
+        await tx.exec("ROLLBACK TO SAVEPOINT denied");
+      }
       if (i % 5 === 0) throw rollback;
     });
     if (i % 5 === 0) await assert.rejects(attempt, rollback);
@@ -634,6 +674,36 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
         ),
         { code: "42501" },
       );
+    },
+  );
+  const fixture = {
+    root,
+    key,
+    dir,
+    url,
+    appUrl,
+    identityUrl,
+    workerUrl,
+    token,
+    rep,
+  };
+  await t.test(
+    "rotation rolls back with two blocked app processes and a worker, then resumes without stale writes",
+    async () => {
+      await rehearseRotation(fixture, store, app);
+    },
+  );
+  await t.test(
+    "a restored snapshot authenticates current keys and replays a later revocation before use",
+    async () => {
+      await Promise.all([
+        store.close(),
+        (await demoStore()).close(),
+        app.close(),
+        worker.close(),
+        worker2.close(),
+      ]);
+      await rehearseRestore(fixture);
     },
   );
 });

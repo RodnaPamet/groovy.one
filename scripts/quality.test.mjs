@@ -67,6 +67,18 @@ test("browser gate rejects missing specs, skipped behaviors, and missing mobile 
     () => check([file], registry, { ...phone, states: ["other"] }),
     /Missing state/,
   );
+  assert.throws(
+    () =>
+      check([file], registry, {
+        ...phone,
+        profiles: [{ width: 360, height: 780, theme: "dark" }],
+      }),
+    /Missing profile/,
+  );
+  assert.throws(
+    () => check([file], { ...registry, specFiles: 0 }),
+    /Lost browser specFiles/,
+  );
   assert.throws(() => check(), /Missing or duplicate capture/);
   result.attachments.push({
     contentType: "image/png",
