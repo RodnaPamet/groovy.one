@@ -1,3 +1,4 @@
+import { maintainContacts } from "../../src/server/disposition";
 import { rehearseRotation, rehearseRestore } from "./recovery";
 import { integrations, type Integration } from "../../src/server/integrations";
 import { loadWorkspaceKey } from "../../src/server/workspace-keys";
@@ -752,6 +753,33 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
           )
         ).rows.length,
         1,
+      );
+    },
+  );
+  await t.test(
+    "only offline maintenance with live admin access can place or release a hold",
+    async () => {
+      const [person] = (await store.execute(token, "studio", "GET")).contacts;
+      const hold = {
+        action: "hold",
+        contactId: person.id,
+        version: person.version,
+      };
+      await assert.rejects(maintainContacts(app, key, token, "studio", hold), {
+        code: "42501",
+      });
+      assert.equal(
+        (await maintainContacts(root, key, token, "studio", hold))[0].result,
+        "hold",
+      );
+      assert.equal(
+        (
+          await maintainContacts(root, key, token, "studio", {
+            ...hold,
+            action: "release",
+          })
+        )[0].result,
+        "release",
       );
     },
   );

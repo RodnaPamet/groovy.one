@@ -1,3 +1,4 @@
+import { marker } from "./imports";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Transaction } from "./types";
@@ -129,6 +130,7 @@ export async function preferences(
   actor: string,
   key: WorkspaceCrypto,
   body: unknown,
+  root: Buffer,
 ) {
   const parsed = input.safeParse(body);
   if (!parsed.success)
@@ -289,14 +291,31 @@ export async function preferences(
     revision: clock.revision + 1,
     created_at: clock.stamp,
   };
+  const exclusions = new Set<string>();
+  if (action === "erasure") {
+    // Capture current and previously recorded points. An intervening edit
+    // must not allow a new source to recreate the original destination.
+    function exclude(p: Point) {
+      const hash = marker(
+        root,
+        workspace,
+        p.channel === "email" ? "email" : "phone",
+        p.value,
+      );
+      if (hash) exclusions.add(hash);
+    }
+    points.forEach(exclude);
+    for (const { event, own } of events)
+      if (own && event.target) exclude(event.target);
+  }
   const values = sealPreference(key, row, {
     target,
     evidence: request.evidence,
     policy: request.policy,
   });
   await tx.query(
-    `INSERT INTO crm.preference_event(workspace_id,id,contact_id,actor_id,kind,revision,created_at,point_index,payload_enc)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `INSERT INTO crm.preference_event(workspace_id,id,contact_id,actor_id,kind,revision,created_at,point_index,payload_enc,exclusions)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text[])`,
     [
       workspace,
       row.id,
@@ -306,6 +325,7 @@ export async function preferences(
       row.revision,
       row.created_at,
       ...values,
+      [...exclusions],
     ],
   );
   await tx.query(

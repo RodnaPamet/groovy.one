@@ -83,7 +83,8 @@ async function page(
   const bind = (value: unknown) => "$" + params.push(value);
   let condition = "TRUE";
   if (filter.kind !== "all") {
-    const where = `SELECT FROM crm.record_item r WHERE r.workspace_id=c.workspace_id AND r.contact_id=c.id AND r.kind=${bind(filter.kind)}`;
+    const kind = bind(filter.kind);
+    const where = `SELECT FROM crm.record_item r WHERE r.workspace_id=c.workspace_id AND r.contact_id=c.id AND r.kind=${kind}`;
     if (filter.kind === "field") {
       const field = `${where} AND r.label_index=${bind(label)} AND r.restricted=${bind(filter.restricted)}`;
       condition =
@@ -98,7 +99,10 @@ async function page(
       condition =
         filter.kind === "tag"
           ? extra
-          : `(c.${filter.kind}_index=${index} OR ${extra})`;
+          : `c.id IN (
+             SELECT id FROM crm.contact WHERE workspace_id=$1 AND ${filter.kind}_index=${index}
+             UNION ALL SELECT contact_id FROM crm.record_item WHERE workspace_id=$1
+               AND kind=${kind} AND value_index=${index})`;
     }
   }
   const { rows } = await tx.query<{ id: string; name_enc: Uint8Array }>(
@@ -210,7 +214,7 @@ export async function recordRequest(
       SELECT s.name AS stage,h.changed_at AS at FROM crm.opportunity o JOIN crm.stage_change h
         ON o.workspace_id=h.workspace_id AND o.id=h.opportunity_id
       JOIN crm.stage s ON s.workspace_id=h.workspace_id AND s.id=h.to_stage
-      WHERE o.workspace_id=$1 AND o.contact_id=$2 ORDER BY h.version DESC`,
+      WHERE o.workspace_id=$1 AND o.contact_id=$2 AND EXISTS(SELECT FROM crm.contact WHERE workspace_id=$1 AND id=$2) ORDER BY h.version DESC`,
       [workspace, cmd.contactId],
     );
     if (!stages.length) missing();

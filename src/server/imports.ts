@@ -1,11 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { parsePhoneNumberFromString } from "libphonenumber-js";
 import { z } from "zod";
 import type { Transaction, Contact } from "./types";
 import { crmRepository, pageContacts } from "./crm";
 import type { WorkspaceCrypto } from "./protection";
 import { recordRequest } from "./records";
-import { phoneIndex } from "./record-values";
+import { normalizePhone, phoneIndex } from "./record-values";
 import {
   aliasIndex,
   openReceipt,
@@ -114,12 +114,29 @@ export async function lockIdentities(
   await tx.query(`SELECT ${lock}(17412,hashtext($1))`, [workspace]);
 }
 
+// Deletion markers must survive records-key rotation without retaining a
+// reversible address. A root replacement requires migrating this namespace.
+export function marker(
+  root: Buffer,
+  workspace: string,
+  kind: "email" | "phone",
+  text: string,
+) {
+  const value =
+    kind === "email" ? text.trim().toLowerCase() : normalizePhone(text);
+  if (!value) return null;
+  return createHmac("sha256", root)
+    .update(JSON.stringify(["groovy.one/erased/v1", workspace, kind, value]))
+    .digest("hex");
+}
+
 export async function importContacts(
   tx: Transaction,
   workspace: string,
   actor: string,
   key: WorkspaceCrypto,
   body: unknown,
+  root: Buffer,
 ): Promise<Preview> {
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success)
@@ -154,6 +171,17 @@ export async function importContacts(
       [workspace, email, phone],
     );
     if (identity) points.push({ id: identity.contact_id!, kind: "source ID" });
+    const markers = [
+      marker(root, workspace, "email", person.email),
+      marker(root, workspace, "phone", person.phone),
+    ].filter(Boolean);
+    const blocked = await tx.query(
+      `SELECT 1 FROM crm.disposition WHERE workspace_id=$1 AND
+      ((kind='erased' AND markers && $2::text[]) OR (kind IN ('compensated','erased') AND contact_id=ANY($3::uuid[])))
+       UNION ALL SELECT 1 FROM crm.preference_event WHERE workspace_id=$1 AND kind='erasure' AND (contact_id=ANY($3::uuid[]) OR exclusions && $2::text[]) LIMIT 1`,
+      [workspace, markers, points.map((p) => p.id)],
+    );
+    if (blocked.rows.length) return null;
     const contacts = await pageContacts(
       tx,
       workspace,
@@ -180,6 +208,10 @@ export async function importContacts(
       "SELECT * FROM crm.import_entry WHERE workspace_id=$1 AND batch_index=$2",
       [workspace, key.exactIndex("import.batch", batch)],
     );
+    const decisions = await tx.query<{ entry_id: string; kind: string }>(
+      "SELECT entry_id,kind FROM crm.disposition WHERE workspace_id=$1 AND entry_id=ANY($2::uuid[])",
+      [workspace, entries.map((e) => e.id)],
+    );
     const seen = new Set<string>();
     const result: PreviewRow[] = [];
     for (const [index, { value, error }] of people.entries()) {
@@ -193,10 +225,24 @@ export async function importContacts(
         separate: false,
       };
       if (entry) {
+        const receipt = openReceipt(key, entry);
+        const decision = decisions.rows.find((d) => d.entry_id === entry.id);
         result.push({
           ...base,
-          state: entry.decision,
-          reason: openReceipt(key, entry).reason,
+          state: decision?.kind === "compensated" ? "rejected" : entry.decision,
+          reason: decision
+            ? decision.kind === "review"
+              ? "Queued for rollback review"
+              : "Rolled back"
+            : receipt.reason,
+        });
+        continue;
+      }
+      if (decisions.rows.length) {
+        result.push({
+          ...base,
+          state: "invalid",
+          reason: "Batch closed for rollback",
         });
         continue;
       }
@@ -219,6 +265,14 @@ export async function importContacts(
       }
       ids.forEach((k) => seen.add(k));
       const options = await candidates(value);
+      if (!options) {
+        result.push({
+          ...base,
+          state: "invalid",
+          reason: "Excluded by retention policy",
+        });
+        continue;
+      }
       const has = (kind: string) =>
         options.some((c) => c.matches.includes(kind));
       result.push({

@@ -129,6 +129,16 @@ export async function bootstrap(db: Database, key: Buffer) {
           "utf8",
         ),
       );
+    const disposition = await tx.query(
+      "SELECT to_regclass('crm.disposition') IS NULL AS pending",
+    );
+    if (disposition.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "016-disposition.sql"),
+          "utf8",
+        ),
+      );
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");
@@ -335,13 +345,10 @@ function createStore(
         id,
         async (tx, scope) => {
           await lockIdentities(tx, id, true);
-          return (area === "imports" ? importContacts : preferences)(
-            tx,
-            id,
-            scope.actor,
-            await loadWorkspaceKey(tx, key, id, "records"),
-            body,
-          );
+          const records = await loadWorkspaceKey(tx, key, id, "records");
+          return area === "imports"
+            ? importContacts(tx, id, scope.actor, records, body, key)
+            : preferences(tx, id, scope.actor, records, body, key);
         },
         "admin",
         area === "imports" ? "imports.access" : "preferences.access",

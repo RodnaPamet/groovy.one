@@ -275,4 +275,39 @@ test("encrypted contact graph, typed filters, personal views and scoped exports 
       )
     ).exactIndex("tag", "x"),
   );
+  const cached = await search(privateField);
+  assert.equal(cached.views.length, 2);
+  const publicQuery = { action: "search", filter: all };
+  const before = await request(publicQuery, 200, token);
+  const another = await add({ ...privateField, value: 42 }, c.id);
+  const after = await request(publicQuery, 200, token);
+  assert.deepEqual(after, before);
+  assert.equal("total" in after, false);
+  for (const param of [
+    { sort: privateField.name },
+    { total: privateField.name },
+    { groupBy: privateField.name },
+  ])
+    await request({ ...publicQuery, ...param }, 400, token);
+  await request({ action: "remove", id: another.id });
+  // The account keeps its session and its ordinary view but loses the
+  // private saved view and any ability to replay its old filter.
+  await db.transaction(async (tx) => {
+    await tx.exec(
+      "SET LOCAL ROLE NONE; UPDATE iam.membership SET role='editor' WHERE role='admin' AND workspace_id='studio'",
+    );
+  });
+  const visible = await search(all);
+  assert.equal(visible.views.length, 1);
+  assert.equal(JSON.stringify(visible).includes(privateField.name), false);
+  const stale = cached.views.find(
+    (v: { item: { filter: { restricted?: boolean } } }) =>
+      v.item.filter.restricted,
+  );
+  await request({ action: "search", filter: stale.item.filter }, 403);
+  await request({ action: "export", filter: all }, 403);
+  assert.equal(
+    JSON.stringify(await request(detail)).includes(privateField.name),
+    false,
+  );
 });
