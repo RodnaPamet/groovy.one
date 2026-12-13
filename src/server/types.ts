@@ -58,7 +58,7 @@ export interface Database extends Transaction {
 
 export type JobSummary = {
   id: string;
-  kind: "contact.created" | "contact.updated" | "opportunity.stage_entered";
+  kind: "contact.created" | "contact.updated" | "preference.changed" | "opportunity.stage_entered";
   state: "queued" | "running" | "done" | "paused" | "dead";
   failure: "access_changed" | "temporary" | "permanent" | "lease_expired" | null;
   attempts: number;

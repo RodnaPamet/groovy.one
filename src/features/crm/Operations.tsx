@@ -14,6 +14,7 @@ import s from "./Operations.module.css";
 const names = {
   "contact.created": "Contact created",
   "contact.updated": "Contact updated",
+  "preference.changed": "Contact preferences changed",
   "opportunity.stage_entered": "Deal entered stage",
 };
 const failures = {

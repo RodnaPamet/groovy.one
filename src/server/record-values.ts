@@ -11,7 +11,7 @@ const text = (max: number) =>
 const value = z.union([z.boolean(), z.number().finite(), text(500)]);
 const email = text(254).regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
 const normalize = (s: string) => s.trim().toLowerCase();
-function normalizePhone(s: string) {
+export function normalizePhone(s: string) {
   const n = s.replace(/[ ().-]/g, "");
   return /^\+[1-9]\d{6,14}$/.test(n) ? n : null;
 }

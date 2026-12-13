@@ -1,3 +1,8 @@
+import {
+  openPreference,
+  sealPreference,
+  type PreferenceRow,
+} from "./preference-values";
 import { openReceipt, sealReceipt, type Entry } from "./import-receipt";
 import {
   phoneIndex,
@@ -199,6 +204,19 @@ async function walk(
           [id, row.id, ...sealReceipt(target.records, row, receipt)],
         );
     }
+    for await (const row of batches<PreferenceRow>(
+      tx,
+      "SELECT * FROM crm.preference_event WHERE workspace_id=$1",
+      id,
+    )) {
+      const receipt = openPreference(old, row);
+      checked++;
+      if (target)
+        await tx.query(
+          "UPDATE crm.preference_event SET point_index=$3,payload_enc=$4 WHERE workspace_id=$1 AND id=$2",
+          [id, row.id, ...sealPreference(target.records, row, receipt)],
+        );
+    }
     for await (const row of batches<{ id: string; name_enc: Uint8Array }>(
       tx,
       "SELECT id,name_enc FROM crm.company WHERE workspace_id=$1",
@@ -269,7 +287,7 @@ export async function rotateWorkspace(
   expected: number,
 ) {
   await tx.exec(`LOCK TABLE crm.workspace_key, crm.contact, crm.opportunity,
-    crm.integration, crm.runway_render, iam.support_grant, jobs.outbox, crm.company, crm.record_item, crm.import_entry
+    crm.integration, crm.runway_render, iam.support_grant, jobs.outbox, crm.company, crm.record_item, crm.import_entry, crm.preference_event
     IN ACCESS EXCLUSIVE MODE NOWAIT`);
   await verifyKey(tx, root, true);
   const old = await active(tx, root, id);
@@ -277,7 +295,7 @@ export async function rotateWorkspace(
     `UPDATE crm.workspace_key SET status='retired'
      WHERE workspace_id=$1 AND generation=$2 AND status='active'
        AND (SELECT count(*) FROM pg_trigger WHERE tgfoid='crm.check_generation()'::regprocedure
-         AND tgname='active_generation' AND tgenabled='O')=8 RETURNING purpose`,
+         AND tgname='active_generation' AND tgenabled='O')=9 RETURNING purpose`,
     [id, expected],
   );
   if (changed.rows.length !== 3)

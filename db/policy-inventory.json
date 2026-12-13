@@ -138,6 +138,26 @@
       ]
     },
     {
+      "name": "crm.preference_event",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (actor_id) REFERENCES iam.account(id)",
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)",
+        "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)"
+      ],
+      "policies": [
+        "preference_append PERMISSIVE INSERT TO app_user CHECK (crm.has_access(workspace_id, 'admin'::text) AND ((actor_id)::text = current_setting('app.actor_id'::text, true)))",
+        "preference_read PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)"
+      ],
+      "triggers": [
+        "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.preference_event FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
+      ]
+    },
+    {
       "name": "crm.record_item",
       "scope": "workspace",
       "grants": [
@@ -760,7 +780,7 @@
         "search_path=pg_catalog"
       ],
       "execute": [],
-      "digest": "f9ec5c0ae2b91072df8f34daf073bdcd29e34dad37c6a6166e65d748498dbadf"
+      "digest": "958d2db6d61cdfbd9a24d07b23feb78939e9d0934d61a7d8241bacf02812055d"
     }
   },
   "roles": {

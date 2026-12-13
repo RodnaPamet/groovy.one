@@ -254,6 +254,8 @@ for (const { width, height, theme } of profiles) {
         "Edit contact",
         button(page, "Add company"),
       );
+      await button(page, "Preferences").tap();
+      await capture("preferences", "Edit contact", button(page, "Check again"));
       await button(page, "Back to details").tap();
       await button(page, "Cancel").tap();
       await expect(page.getByRole("dialog")).toBeHidden();

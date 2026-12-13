@@ -1,3 +1,7 @@
+import {
+  openPreference,
+  type PreferenceRow,
+} from "../../src/server/preference-values";
 import { openReceipt, type Entry } from "../../src/server/import-receipt";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -68,6 +72,12 @@ async function verifyCurrent(db: Transaction, key: Buffer) {
   );
   assert.equal(receipts.length, 1);
   assert.equal(openReceipt(records, receipts[0]).external, "replay");
+  const { rows: events } = await db.query<PreferenceRow>(
+    "SELECT * FROM crm.preference_event WHERE workspace_id=$1",
+    [workspace],
+  );
+  assert.equal(events.length, 1);
+  assert.equal(openPreference(records, events[0]).evidence, "review-1");
   const person = await crmRepository(db, workspace, records).findByEmail(
     email.toUpperCase(),
   );

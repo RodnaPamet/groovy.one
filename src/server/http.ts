@@ -104,6 +104,7 @@ function sessionCookie(headers: Headers) {
 
 type Area =
   | "imports"
+  | "preferences"
   | "records"
   | "support"
   | "jobs"

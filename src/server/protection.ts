@@ -8,7 +8,7 @@ import {
 
 const fieldsByPurpose = {
   records:
-    /^(?:contact\.(?:name|email|company|phone|source|owner|notes)|opportunity\.title|company\.name|record\.payload|import\.receipt)$/,
+    /^(?:contact\.(?:name|email|company|phone|source|owner|notes)|opportunity\.title|company\.name|record\.payload|import\.receipt|preference\.payload)$/,
   integration:
     /^integration\.(?:(?:scenario|higgsfield|runway)\.(?:config|credentials\.[1-9]\d*)|runway\.task)$/,
   support: /^support\.reason$/,
