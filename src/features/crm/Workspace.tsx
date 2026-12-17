@@ -50,7 +50,8 @@ import type {
 } from "@/server/types";
 import { initials, matches, records } from "./records";
 import Editor from "./Editor";
-import { Overview, People, Pipeline } from "./Sales";
+import { Pipeline } from "./Pipeline";
+import { Overview, People } from "./Sales";
 
 const pages = [
   { id: "overview", name: "Overview", icon: LayoutDashboard },
@@ -741,13 +742,11 @@ function Client({
         {page === "pipeline" && (
           <Pipeline
             {...common}
+            user={session.id}
+            workspace={workspace}
+            onData={setData}
+            onDenied={onDenied}
             busy={busy || !canEdit}
-            move={(c, stageId) => {
-              if (canEdit && !busy && c.opportunity.stageId !== stageId)
-                save({ id: c.id, version: c.version, stageId }).catch((e) =>
-                  setError(e.message),
-                );
-            }}
           />
         )}
         {page === "creative" && (

@@ -82,6 +82,10 @@ test("independent deals, scoped stage retirement and append-only visits", async 
     });
     assert.ok(token);
     await call(read, 200, token);
+    assert.equal(
+      (await call({ action: "board" }, 200, token)).deals.length,
+      before.length,
+    );
     await call(create, 403, token);
   }
   await call(create);
@@ -121,6 +125,15 @@ test("independent deals, scoped stage retirement and append-only visits", async 
   await call(move);
   await call(move, 409);
   const results = (await call(read)).deals;
+  assert.equal(
+    (await call({ action: "board" })).deals.length,
+    before.length + 2,
+  );
+  assert.ok(
+    !(await call({ action: "board" }, 200, owner, "harbor")).deals.some(
+      (d) => d.id === id,
+    ),
+  );
   assert.deepEqual(results[0], first);
   const second = results.find((d) => d.id === id)!;
   assert.equal(second.status, "won");

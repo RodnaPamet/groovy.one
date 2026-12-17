@@ -273,15 +273,13 @@ for (const { width, height, theme } of profiles) {
       await button(page, "Back to contacts").tap();
       await button(page, "Import CSV").tap();
       await page.getByLabel("Source system").fill("Booking records");
-      await page
-        .getByLabel("CSV file")
-        .setInputFiles({
-          name: "contacts.csv",
-          mimeType: "text/csv",
-          buffer: Buffer.from(
-            "Name,Phone,Email\nJules West,+12025550100,jules@example.test",
-          ),
-        });
+      await page.getByLabel("CSV file").setInputFiles({
+        name: "contacts.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from(
+          "Name,Phone,Email\nJules West,+12025550100,jules@example.test",
+        ),
+      });
       await button(page, "Preview import").tap();
       const decision = page.getByLabel("Row 1 decision");
       await decision.selectOption("new");
@@ -297,6 +295,23 @@ for (const { width, height, theme } of profiles) {
         "Sales pipeline",
         page.getByLabel("Move Eli Morgan"),
       );
+      await button(page, "List").tap();
+      await capture(
+        "deal-list",
+        "Sales pipeline",
+        page.getByLabel("Move Eli Morgan"),
+      );
+      await page
+        .locator("article")
+        .filter({ hasText: "Eli Morgan" })
+        .getByRole("button")
+        .tap();
+      await capture(
+        "deal-details",
+        "Brand identity",
+        page.getByLabel("Move deal"),
+      );
+      await button(page, "Close details").tap();
       await nav("Integrations");
       const runway = page.getByRole("region", { name: "Runway", exact: true });
       await runway.getByRole("button", { name: "Set up" }).tap();

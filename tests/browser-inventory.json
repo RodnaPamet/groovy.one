@@ -1,7 +1,8 @@
 {
-  "specFiles": 14,
-  "cases": 33,
+  "specFiles": 15,
+  "cases": 34,
   "behaviors": {
+    "deal pipeline": ["src/features/crm/Pipeline.tsx", "pipeline.spec.ts", "deal views preserve filters and recover a stale move"],
     "restricted export": ["src/features/crm/RecordPanels.tsx", "records.spec.ts", "formula strings stay inert in JSON and a revoked export clears the cached private view"],
     "contact preferences": ["src/features/crm/Preferences.tsx", "preferences.spec.ts", "purpose withdrawal and erasure survive a preference export"],
     "contact imports": ["src/features/crm/ContactImport.tsx", "imports.spec.ts", "CSV mapping and review resume without merging shared phones"],

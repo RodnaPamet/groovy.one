@@ -7,9 +7,7 @@ import {
   BadgeDollarSign,
   ChartNoAxesColumn,
   CheckCheck,
-  GripVertical,
   Search,
-  UserRound,
   Users,
 } from "lucide-react";
 import { Button } from "@inflect/ui/components/ui/button";
@@ -439,109 +437,5 @@ export function People({
         </>
       )}
     </Card>
-  );
-}
-
-export function Pipeline({
-  data,
-  edit,
-  move,
-  busy,
-}: Props & { move: (c: Contact, id: string) => void; busy: boolean }) {
-  const [target, setTarget] = useState("");
-  const [mobileStage, setMobileStage] = useState(data.stages[0].id);
-  return (
-    <>
-      <label className="board-filter">
-        Show stage
-        <select
-          value={mobileStage}
-          onChange={(e) => setMobileStage(e.target.value)}
-        >
-          {data.stages.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="crm-board">
-        {data.stages.map((s) => {
-          const rows = data.contacts.filter(
-            (c) => c.opportunity.stageId === s.id,
-          );
-          return (
-            <section
-              key={s.id}
-              className={"board-lane tone-" + s.id}
-              data-selected={s.id === mobileStage}
-              data-active={target === s.id}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setTarget(s.id);
-              }}
-              onDragLeave={(e) => {
-                if (
-                  !(e.relatedTarget instanceof Node) ||
-                  !e.currentTarget.contains(e.relatedTarget)
-                )
-                  setTarget("");
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setTarget("");
-                const c = data.contacts.find(
-                  (c) => c.id === e.dataTransfer.getData("text/plain"),
-                );
-                if (c) move(c, s.id);
-              }}
-            >
-              <div className="lane-title">
-                <h2>
-                  <i />
-                  {s.name}
-                  <small>{rows.length}</small>
-                </h2>
-                <span>{money(total(rows))}</span>
-              </div>
-              {rows.map((c) => (
-                <article
-                  key={c.id}
-                  draggable={!busy}
-                  onDragEnd={() => setTarget("")}
-                  onDragStart={(e) =>
-                    e.dataTransfer.setData("text/plain", c.id)
-                  }
-                >
-                  <button onClick={() => edit(c)}>
-                    <GripVertical size={15} />
-                    <b>{c.opportunity.title || c.name}</b>
-                    <span>{c.company || c.name}</span>
-                    <strong>{money(c.opportunity.value)}</strong>
-                    <small>
-                      <UserRound size={12} />
-                      {c.name}
-                    </small>
-                  </button>
-                  <select
-                    aria-label={"Move " + c.name}
-                    disabled={busy}
-                    value={s.id}
-                    onChange={(e) => move(c, e.target.value)}
-                  >
-                    {data.stages.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.name}
-                      </option>
-                    ))}
-                  </select>
-                </article>
-              ))}
-              {!rows.length && <p>No deals</p>}
-            </section>
-          );
-        })}
-      </div>
-    </>
   );
 }
