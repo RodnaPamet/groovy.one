@@ -8,6 +8,7 @@ import { CrmError } from "./validation";
 const id = z.uuid().toLowerCase();
 const stageId = z.string().min(1).max(40);
 const commands = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("board") }),
   z.strictObject({ action: z.literal("list"), contactId: id }),
   z.strictObject({
     action: z.literal("createPipeline"),
@@ -89,7 +90,7 @@ export async function pipelines(
     throw new CrmError(400, "INVALID_INPUT", "Invalid pipeline command.");
   const cmd = parsed.data;
   if (
-    (role === "viewer" && cmd.action !== "list") ||
+    (role === "viewer" && !["board", "list"].includes(cmd.action)) ||
     (["createPipeline", "retire"].includes(cmd.action) && role !== "admin")
   )
     throw new CrmError(
@@ -143,7 +144,10 @@ export async function pipelines(
     ).rows.length
   )
     missing();
-  async function deals(filter: string, value: string) {
+  async function deals(
+    filter: "o.contact_id" | "o.workspace_id" | "o.id" | "o.stage_id",
+    value: string,
+  ) {
     return (
       await tx.query<Deal>(
         `SELECT o.*,o.expected_close::text AS expected_close,CASE WHEN o.is_primary THEN c.version ELSE o.deal_version END AS version
@@ -153,14 +157,21 @@ export async function pipelines(
       )
     ).rows;
   }
-  if (cmd.action === "list")
+  if (cmd.action === "list" || cmd.action === "board")
     return {
+      workspaceId: w,
+      role,
       stages,
-      deals: (await deals("o.contact_id", cmd.contactId)).map((row) => {
+      deals: (
+        await (cmd.action === "board"
+          ? deals("o.workspace_id", w)
+          : deals("o.contact_id", cmd.contactId))
+      ).map((row) => {
         const { status, pipeline_id } = stage(row.stage_id);
         return {
           id: row.id,
           version: row.version,
+          contactId: row.contact_id,
           primary: row.is_primary,
           title: key.open(row.id, "opportunity.title", row.title_enc),
           amountMinor: Number(row.value_cents),
