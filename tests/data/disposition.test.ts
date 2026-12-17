@@ -231,7 +231,25 @@ test("rollback preserves changes, holds and evidence, erasure prevents return th
     { code: "STALE_IMPORT" },
   );
   await run({ ...info, action: "release" });
+  await store.manage(owner, "studio", "pipelines", {
+    action: "createDeal",
+    contactId: subject.id,
+    title: "Erase extra",
+    stageId: "new",
+    currency: "EUR",
+    amountMinor: 123,
+    probability: 30,
+  });
   await run(erase);
+  assert.deepEqual(
+    (
+      await read(
+        "SELECT owner_id,value_cents::int FROM crm.opportunity WHERE contact_id=$1 AND NOT is_primary",
+        [subject.id],
+      )
+    ).rows,
+    [{ owner_id: null, value_cents: 0 }],
+  );
   assert.ok(!(await list()).some((c) => c.id === subject.id));
   await assert.rejects(
     store.manage(owner, "studio", "records", {

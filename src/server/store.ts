@@ -1,3 +1,4 @@
+import { pipelines } from "./pipelines";
 import { preferences } from "./preferences";
 import { importContacts, lockIdentities } from "./imports";
 import { recordRequest } from "./records";
@@ -136,6 +137,16 @@ export async function bootstrap(db: Database, key: Buffer) {
       await tx.exec(
         await readFile(
           path.join(process.cwd(), "db", "016-disposition.sql"),
+          "utf8",
+        ),
+      );
+    const pipeline = await tx.query(
+      "SELECT to_regclass('crm.pipeline') IS NULL AS pending",
+    );
+    if (pipeline.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "017-pipelines.sql"),
           "utf8",
         ),
       );
@@ -331,6 +342,7 @@ function createStore(
     area:
       | "preferences"
       | "imports"
+      | "pipelines"
       | "records"
       | "team"
       | "integrations"
@@ -352,6 +364,26 @@ function createStore(
         },
         "admin",
         area === "imports" ? "imports.access" : "preferences.access",
+        db,
+      );
+    if (area === "pipelines")
+      return inWorkspace(
+        app,
+        token,
+        id,
+        async (tx, scope) => {
+          await lockIdentities(tx, id, true);
+          return pipelines(
+            tx,
+            id,
+            scope.actor,
+            scope.workspaces.find((w) => w.id === id)!.role,
+            await loadWorkspaceKey(tx, key, id, "records"),
+            body,
+          );
+        },
+        "viewer",
+        "pipelines.access",
         db,
       );
     if (area === "records")

@@ -69,7 +69,10 @@ async function assignOwner(tx: Transaction, user: string, agencyId: string) {
 
 async function createAgency(tx: Transaction, user: string, name: string) {
   const agencyId = randomUUID();
-  await tx.query("INSERT INTO iam.agency(id,name) VALUES ($1,$2)", [agencyId, name]);
+  await tx.query("INSERT INTO iam.agency(id,name) VALUES ($1,$2)", [
+    agencyId,
+    name,
+  ]);
   await assignOwner(tx, user, agencyId);
   return agencyId;
 }
@@ -110,13 +113,12 @@ async function createClient(
   await tx.exec("SET LOCAL ROLE provision_user");
   await tx.query("INSERT INTO crm.workspace VALUES ($1,$2)", [id, clientName]);
   await provisionKeys(tx, key, id);
+  await tx.query("INSERT INTO crm.pipeline VALUES ($1,'sales','Sales')", [id]);
   for (const [position, stage] of stages.entries()) {
-    await tx.query("INSERT INTO crm.stage VALUES ($1,$2,$3,$4)", [
-      id,
-      stage.id,
-      stage.name,
-      position,
-    ]);
+    await tx.query(
+      "INSERT INTO crm.stage(workspace_id,id,name,position,status) VALUES ($1,$2,$3,$4,CASE WHEN $2='won' THEN 'won' ELSE 'open' END)",
+      [id, stage.id, stage.name, position],
+    );
   }
   await tx.exec("SET LOCAL ROLE access_user");
   await tx.query(
@@ -164,7 +166,11 @@ export async function initializeOwner(
     for (const { id, name } of workspaces) {
       await createClient(tx, crypto, key, user, "primary", name, id);
       await tx.exec("SET LOCAL ROLE app_user");
-      const repository = crmRepository(tx, id, await loadWorkspaceKey(tx, key, id, "records"));
+      const repository = crmRepository(
+        tx,
+        id,
+        await loadWorkspaceKey(tx, key, id, "records"),
+      );
       const now = Date.now();
       for (const [i, contact] of examples(id).entries()) {
         await repository.save(contact, new Date(now - (i * 34 + 1) * 3600000));
@@ -207,7 +213,9 @@ export async function provision(
 
   // Reauthorize retries before returning any prior result. The receipt and
   // every new grant commit together. Serialize concurrent creates by owner.
-  await tx.query("SELECT id FROM iam.account WHERE id=$1 FOR UPDATE", [user.id]);
+  await tx.query("SELECT id FROM iam.account WHERE id=$1 FOR UPDATE", [
+    user.id,
+  ]);
   const fingerprint = digest(JSON.stringify(input));
   const {
     rows: [prior],
