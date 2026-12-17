@@ -106,6 +106,10 @@ export async function maintainContacts(
           "SELECT * FROM crm.preference_event WHERE workspace_id=$1 AND contact_id=$2",
           [workspace, id],
         );
+        const { rows: extra } = await tx.query<{ id: string }>(
+          "SELECT id FROM crm.opportunity WHERE workspace_id=$1 AND contact_id=$2 AND NOT is_primary",
+          [workspace, id],
+        );
         const markers = new Set<string>();
         function remember(kind: "email" | "phone", text: string) {
           const hash = marker(root, workspace, kind, text);
@@ -116,6 +120,7 @@ export async function maintainContacts(
             held ||
             entry.decision !== "created" ||
             entry.contact_version !== person.version ||
+            extra.length ||
             items.length ||
             events.length
           )
@@ -140,6 +145,15 @@ export async function maintainContacts(
           }
           if (!requested) conflict("Recorded erasure request required.");
         }
+        for (const deal of extra)
+          await tx.query(
+            "UPDATE crm.opportunity SET title_enc=$3,value_cents=0,owner_id=NULL,expected_close=NULL,probability=0,loss_reason=NULL WHERE workspace_id=$1 AND id=$2",
+            [
+              workspace,
+              deal.id,
+              key.seal(deal.id, "opportunity.title", "Retired"),
+            ],
+          );
         await crmRepository(tx, workspace, key).save({
           id,
           version: person.version,

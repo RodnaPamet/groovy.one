@@ -140,6 +140,7 @@
         "support_viewer SELECT"
       ],
       "references": [
+        "FOREIGN KEY (owner_id) REFERENCES iam.account(id)",
         "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)",
         "FOREIGN KEY (workspace_id, stage_id) REFERENCES crm.stage(workspace_id, id)"
       ],
@@ -151,6 +152,23 @@
       ],
       "triggers": [
         "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.opportunity FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
+      ]
+    },
+    {
+      "name": "crm.pipeline",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT",
+        "provision_user INSERT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "add_pipeline PERMISSIVE INSERT TO app_user CHECK crm.has_access(workspace_id, 'admin'::text)",
+        "provision_pipeline PERMISSIVE INSERT TO provision_user CHECK crm.may_provision(workspace_id)",
+        "read_pipeline PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)"
       ]
     },
     {
@@ -225,16 +243,21 @@
       "name": "crm.stage",
       "scope": "workspace",
       "grants": [
+        "app_user INSERT",
         "app_user SELECT",
+        "app_user UPDATE(retired)",
         "provision_user INSERT",
         "support_viewer SELECT"
       ],
       "references": [
-        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)",
+        "FOREIGN KEY (workspace_id, pipeline_id) REFERENCES crm.pipeline(workspace_id, id)"
       ],
       "policies": [
+        "add_stage PERMISSIVE INSERT TO app_user CHECK ((pipeline_id <> 'sales'::text) AND crm.has_access(workspace_id, 'admin'::text))",
         "provision_stages PERMISSIVE INSERT TO provision_user CHECK crm.may_provision(workspace_id)",
         "read_granted PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'viewer'::text)",
+        "retire_stage PERMISSIVE UPDATE TO app_user USING ((pipeline_id <> 'sales'::text) AND (NOT retired) AND crm.has_access(workspace_id, 'admin'::text)) CHECK (retired AND crm.has_access(workspace_id, 'admin'::text))",
         "temporary_read PERMISSIVE SELECT TO support_viewer USING crm.support_allowed(workspace_id)"
       ]
     },
@@ -246,6 +269,7 @@
         "app_user SELECT"
       ],
       "references": [
+        "FOREIGN KEY (actor_id) REFERENCES iam.account(id)",
         "FOREIGN KEY (workspace_id, from_stage) REFERENCES crm.stage(workspace_id, id)",
         "FOREIGN KEY (workspace_id, opportunity_id) REFERENCES crm.opportunity(workspace_id, id)",
         "FOREIGN KEY (workspace_id, to_stage) REFERENCES crm.stage(workspace_id, id)"
@@ -610,6 +634,7 @@
       "references": [
         "FOREIGN KEY (actor_id) REFERENCES iam.account(id)",
         "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)",
+        "FOREIGN KEY (workspace_id, contact_id, opportunity_id) REFERENCES crm.opportunity(workspace_id, contact_id, id)",
         "FOREIGN KEY (workspace_id, opportunity_id) REFERENCES crm.opportunity(workspace_id, id)"
       ],
       "policies": [

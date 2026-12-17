@@ -53,7 +53,7 @@ function decode(row: ContactRow, crypto: WorkspaceCrypto): Contact {
 const selectContact = `
   SELECT c.*, o.id AS opportunity_id, o.title_enc, o.value_cents, o.stage_id
   FROM crm.contact c JOIN crm.opportunity o
-  ON c.workspace_id = o.workspace_id AND c.id = o.contact_id
+  ON c.workspace_id = o.workspace_id AND c.id = o.contact_id AND o.is_primary
   WHERE c.workspace_id = $1`;
 
 export async function pageContacts(tx: Transaction, workspaceId: string, crypto: WorkspaceCrypto, ids: string[]) {
@@ -73,7 +73,7 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
 
   async function snapshot(workspaces: CrmData["workspaces"]): Promise<CrmData> {
     const { rows: stages } = await tx.query<Stage>(
-      "SELECT id, name FROM crm.stage WHERE workspace_id = $1 ORDER BY position",
+      "SELECT id, name FROM crm.stage WHERE workspace_id = $1 AND pipeline_id='sales' ORDER BY position",
       [workspaceId],
     );
     const { rows } = await tx.query<ContactRow>(selectContact + " ORDER BY c.created_at DESC, c.id", [workspaceId]);

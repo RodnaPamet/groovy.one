@@ -214,7 +214,7 @@ export async function recordRequest(
       SELECT s.name AS stage,h.changed_at AS at FROM crm.opportunity o JOIN crm.stage_change h
         ON o.workspace_id=h.workspace_id AND o.id=h.opportunity_id
       JOIN crm.stage s ON s.workspace_id=h.workspace_id AND s.id=h.to_stage
-      WHERE o.workspace_id=$1 AND o.contact_id=$2 AND EXISTS(SELECT FROM crm.contact WHERE workspace_id=$1 AND id=$2) ORDER BY h.version DESC`,
+      WHERE o.is_primary AND o.workspace_id=$1 AND o.contact_id=$2 AND EXISTS(SELECT FROM crm.contact WHERE workspace_id=$1 AND id=$2) ORDER BY h.version DESC`,
       [workspace, cmd.contactId],
     );
     if (!stages.length) missing();

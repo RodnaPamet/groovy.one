@@ -783,6 +783,39 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
       );
     },
   );
+  await t.test("two concurrent moves commit one visit", async () => {
+    const contactId = (await store.execute(token, "studio", "GET")).contacts[0]
+      .id;
+    const request = (body: object) =>
+      store.manage(token, "studio", "pipelines", body);
+    const { id } = (await request({
+      action: "createDeal",
+      contactId,
+      title: "Concurrent",
+      stageId: "new",
+      currency: "EUR",
+      amountMinor: 550,
+      probability: 20,
+    })) as { id: string };
+    const outcomes = await Promise.allSettled(
+      ["qualified", "won"].map((stageId) =>
+        request({ action: "move", id, version: 1, stageId }),
+      ),
+    );
+    assert.equal(outcomes.filter((r) => r.status === "fulfilled").length, 1);
+    assert.ok(
+      outcomes.some((r) => r.status === "rejected" && r.reason.status === 409),
+    );
+    assert.equal(
+      (
+        await root.query(
+          "SELECT FROM crm.stage_change WHERE opportunity_id=$1",
+          [id],
+        )
+      ).rows.length,
+      2,
+    );
+  });
   const fixture = {
     root,
     key,

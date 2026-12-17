@@ -91,7 +91,7 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
     SELECT relname FROM pg_class WHERE relnamespace='crm'::regnamespace
     AND relkind='r' AND relrowsecurity AND relforcerowsecurity`);
   assert.deepEqual(tables.rows.map((r) => r.relname).sort(),
-    ["company", "contact", "disposition", "import_entry", "integration", "integration_event", "integration_probe", "opportunity", "preference_event", "record_item", "runway_render", "stage", "stage_change", "workspace", "workspace_key"]);
+    ["company", "contact", "disposition", "import_entry", "integration", "integration_event", "integration_probe", "opportunity", "pipeline", "preference_event", "record_item", "runway_render", "stage", "stage_change", "workspace", "workspace_key"]);
   const query = (id: string, sql: string, params: unknown[] = []) =>
     inWorkspace(store.db, token, id, (tx) => tx.query(sql, params));
   const role = await query("studio", "SELECT current_user, rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user");
@@ -134,6 +134,7 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
         INSERT INTO iam.agency VALUES ('other', 'Other agency');
         INSERT INTO crm.workspace VALUES ('foreign', 'Foreign client');
         INSERT INTO iam.client VALUES ('foreign', 'other', 'Foreign client', 0);
+        INSERT INTO crm.pipeline VALUES ('foreign','sales','Sales');
         INSERT INTO crm.stage VALUES ('foreign', 'new', 'New lead', 0);
       `);
     });
