@@ -46,7 +46,9 @@ test("deal views preserve filters and recover a stale move", async ({
   const stage = page.getByLabel("Move Pilot extension");
   await expect(stage).toHaveValue(review.id);
   await stale.selectOption(won.id);
-  await expect(other.getByRole("alert")).toContainText("This deal changed");
+  await expect(
+    other.getByRole("alert").filter({ hasText: "This deal changed" }),
+  ).toBeVisible();
   await expect(stale).toHaveValue(review.id);
   await other.close();
   await page.getByRole("button", { name: "List", exact: true }).click();
@@ -59,6 +61,7 @@ test("deal views preserve filters and recover a stale move", async ({
   await sheet.getByRole("button", { name: "Mark lost" }).click();
   await expect(sheet).toContainText("Loss reason · price");
   await sheet.getByRole("button", { name: "Close details" }).click();
+  await expect(sheet).toBeHidden();
   await stage.focus();
   await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
