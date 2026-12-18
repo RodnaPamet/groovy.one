@@ -1,3 +1,4 @@
+import { workday } from "./workday";
 import { pipelines } from "./pipelines";
 import { preferences } from "./preferences";
 import { importContacts, lockIdentities } from "./imports";
@@ -147,6 +148,16 @@ export async function bootstrap(db: Database, key: Buffer) {
       await tx.exec(
         await readFile(
           path.join(process.cwd(), "db", "017-pipelines.sql"),
+          "utf8",
+        ),
+      );
+    const workday = await tx.query(
+      "SELECT to_regclass('crm.work_revision') IS NULL AS pending",
+    );
+    if (workday.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "018-workday.sql"),
           "utf8",
         ),
       );
@@ -343,6 +354,7 @@ function createStore(
       | "preferences"
       | "imports"
       | "pipelines"
+      | "workday"
       | "records"
       | "team"
       | "integrations"
@@ -364,6 +376,27 @@ function createStore(
         },
         "admin",
         area === "imports" ? "imports.access" : "preferences.access",
+        db,
+      );
+    if (area === "workday")
+      return inWorkspace(
+        db,
+        token,
+        id,
+        async (tx, scope) => {
+          await lockIdentities(tx, id, true);
+          return workday(
+            tx,
+            id,
+            scope.actor,
+            scope.workspaces.find((w) => w.id === id)!.role,
+            await loadWorkspaceKey(tx, key, id, "records"),
+            identity,
+            body,
+          );
+        },
+        "viewer",
+        "workday.access",
         db,
       );
     if (area === "pipelines")

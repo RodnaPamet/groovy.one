@@ -312,6 +312,11 @@ for (const { width, height, theme } of profiles) {
         page.getByLabel("Move deal"),
       );
       await button(page, "Close details").tap();
+      await nav("Workday");
+      await capture("workday", "Workday", button(page, "Add activity"));
+      await button(page, "Add activity").tap();
+      await capture("activity", "Workday", button(page, "Save activity"));
+      await button(page, "Cancel").tap();
       await nav("Integrations");
       const runway = page.getByRole("region", { name: "Runway", exact: true });
       await runway.getByRole("button", { name: "Set up" }).tap();

@@ -1,7 +1,8 @@
 {
-  "specFiles": 15,
-  "cases": 34,
+  "specFiles": 16,
+  "cases": 35,
   "behaviors": {
+    "daily work": ["src/features/crm/Workday.tsx", "workday.spec.ts", "a completed follow-up promotes the next task and preserves outcomes"],
     "deal pipeline": ["src/features/crm/Pipeline.tsx", "pipeline.spec.ts", "deal views preserve filters and recover a stale move"],
     "restricted export": ["src/features/crm/RecordPanels.tsx", "records.spec.ts", "formula strings stay inert in JSON and a revoked export clears the cached private view"],
     "contact preferences": ["src/features/crm/Preferences.tsx", "preferences.spec.ts", "purpose withdrawal and erasure survive a preference export"],

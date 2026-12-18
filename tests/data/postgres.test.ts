@@ -816,6 +816,34 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
       2,
     );
   });
+  await t.test(
+    "concurrent handoffs produce one encrypted workday entry",
+    async () => {
+      const [person] = (await store.execute(token, "studio", "GET")).contacts;
+      const task = {
+        action: "create",
+        contactId: person.id,
+        dealId: person.opportunity.id,
+        owner: null,
+        title: "Synthetic follow-up",
+        origin: randomUUID(),
+        due: "2030-01-15",
+      };
+      const run = () =>
+        store.manage(token, "studio", "workday", task) as Promise<{
+          replay: boolean;
+        }>;
+      const results = await Promise.all([run(), run()]);
+      assert.deepEqual(results.map((r) => r.replay).sort(), [false, true]);
+      const queue = (await store.manage(token, "studio", "workday", {
+        action: "queue",
+      })) as { tasks: { origin: string }[] };
+      assert.equal(
+        queue.tasks.filter((t) => t.origin === task.origin).length,
+        1,
+      );
+    },
+  );
   const fixture = {
     root,
     key,

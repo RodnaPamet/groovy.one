@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ChevronsUpDown,
   Columns3,
+  CalendarCheck,
   LayoutDashboard,
   Building2,
   LogOut,
@@ -51,12 +52,14 @@ import type {
 import { initials, matches, records } from "./records";
 import Editor from "./Editor";
 import { Pipeline } from "./Pipeline";
+import { Workday } from "./Workday";
 import { Overview, People } from "./Sales";
 
 const pages = [
   { id: "overview", name: "Overview", icon: LayoutDashboard },
   { id: "contacts", name: "Contacts", icon: Users },
   { id: "pipeline", name: "Pipeline", icon: Columns3 },
+  { id: "workday", name: "Workday", icon: CalendarCheck },
   { id: "creative", name: "Creative Studio", icon: Video },
   { id: "clients", name: "Clients", icon: Building2 },
   { id: "team", name: "Team", icon: UsersRound },
@@ -737,6 +740,14 @@ function Client({
             editing={edit !== undefined}
             stage={stage}
             setStage={setStage}
+          />
+        )}
+        {page === "workday" && (
+          <Workday
+            data={data}
+            workspace={workspace}
+            user={session.id}
+            onDenied={onDenied}
           />
         )}
         {page === "pipeline" && (
