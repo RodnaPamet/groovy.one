@@ -105,6 +105,7 @@ function sessionCookie(headers: Headers) {
 type Area =
   | "imports"
   | "pipelines"
+  | "workday"
   | "preferences"
   | "records"
   | "support"

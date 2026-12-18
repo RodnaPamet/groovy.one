@@ -59,6 +59,39 @@ export const itemSchema = z.discriminatedUnion("kind", [
     filter: filterSchema,
   }),
 ]);
+export const outcome = z.enum([
+  "connected",
+  "qualified",
+  "declined",
+  "no_response",
+]);
+export const workSchema = z.strictObject({
+  origin: z.uuid(),
+  revision: z.int().positive(),
+  dealId: z.uuid().nullable(),
+  title: text(240),
+  due: z.iso.date().nullable(),
+  owner: z.uuid().nullable(),
+  result: outcome.nullable(),
+  event: z.enum([
+    "scheduled",
+    "note",
+    "snoozed",
+    "assigned",
+    "completed",
+    "reopened",
+  ]),
+});
+// Only the workday service can write structured events. The generic add
+// command continues to parse the original strict note schema.
+const storedItem = z.union([
+  itemSchema,
+  z.strictObject({
+    kind: z.literal("note"),
+    value: text(4000),
+    work: workSchema,
+  }),
+]);
 export type Item = z.infer<typeof itemSchema>;
 export type Filter = z.infer<typeof filterSchema>;
 export type Row = {
@@ -69,6 +102,9 @@ export type Row = {
   kind: Item["kind"];
   restricted: boolean;
   created_at: Date;
+  work_id?: string | null;
+  revision?: number | null;
+  deal_id?: string | null;
   payload_enc: Uint8Array;
   label_index: Uint8Array | null;
   value_index: Uint8Array | null;
@@ -117,7 +153,7 @@ export function coordinates(
   ]);
 }
 export function openItem(crypto: WorkspaceCrypto, row: Row) {
-  const item = itemSchema.parse(
+  const item = storedItem.parse(
     JSON.parse(
       crypto.open(coordinates(row), "record.payload", row.payload_enc),
     ),
@@ -128,6 +164,11 @@ export function openItem(crypto: WorkspaceCrypto, row: Row) {
   if (
     !same(label, row.label_index) ||
     !same(match, row.value_index) ||
+    ("work" in item
+      ? item.work.origin !== row.work_id ||
+        item.work.revision !== row.revision ||
+        item.work.dealId !== row.deal_id
+      : !!row.work_id) ||
     item.kind !== row.kind ||
     restricted(item) !== row.restricted
   )

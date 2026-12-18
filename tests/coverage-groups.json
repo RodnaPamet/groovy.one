@@ -1,6 +1,6 @@
 {
   "useCases": {
-    "sources": ["crm","disposition","identity","imports","pipelines","integrations","portfolio","preferences","records","runway","setup","staff","support","team"],
+    "sources": ["crm","disposition","identity","imports","pipelines","integrations","portfolio","preferences","records","runway","setup","staff","support","team","workday"],
     "branches": 79, "functions": 81, "lines": 88, "statements": 87
   },
   "policies": {

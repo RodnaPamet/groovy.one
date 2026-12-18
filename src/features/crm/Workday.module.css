@@ -1,0 +1,108 @@
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.root :is(article, form),
+.line,
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.root form {
+  align-items: flex-end;
+}
+.form,
+.panel {
+  padding: 18px;
+}
+.root label {
+  display: grid;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 0;
+}
+.root :is(select, input) {
+  border: 1px solid var(--border-emphasis);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-size: 16px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+}
+.root button {
+  min-height: 44px;
+}
+.line > label:last-child {
+  margin-left: auto;
+}
+.tabs {
+  gap: 4px;
+}
+.tabs button {
+  padding: 8px 12px;
+  color: var(--dim);
+  font-weight: 550;
+  border-radius: 10px;
+}
+.tabs [aria-pressed="true"],
+.root article > span,
+.line span {
+  background: var(--brand-subtle);
+  color: var(--accent);
+}
+.root article > span,
+.line span {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.root article {
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.root article + article {
+  border-top: 1px solid var(--line);
+}
+.root article > div:first-child {
+  flex: 1;
+}
+.root article p {
+  color: var(--dim);
+  margin-top: 4px;
+}
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  background: var(--bg-subtle);
+  border-radius: 12px;
+}
+@media (max-width: 767px) {
+  .root article > div:first-child,
+  .root label,
+  .root form {
+    flex-basis: 100%;
+  }
+  .tabs button {
+    flex: auto;
+  }
+  .panel {
+    padding: 12px;
+  }
+  .root form button {
+    flex: 1;
+  }
+}

@@ -68,7 +68,7 @@
     "crm.pipeline": "id workspace_id",
     "crm.stage": "id pipeline_id position retired status workspace_id",
     "crm.stage_change": "actor_id changed_at from_stage opportunity_id previous_version to_stage version workspace_id",
-    "crm.workspace": "workspace_id",
+    "crm.workspace": "time_zone workspace_id",
     "crm.workspace_key": "generation purpose status workspace_id wrapping_key",
     "iam.account": "disabled id last_step support",
     "iam.agency": "id staff_enabled",
@@ -94,6 +94,6 @@
     "crm.disposition": "workspace_id contact_id actor_id sequence kind entry_id created_at",
     "crm.import_entry": "workspace_id id actor_id ordinal decision contact_id contact_version created_at",
     "crm.preference_event": "workspace_id id actor_id contact_id revision kind created_at",
-    "crm.record_item": "workspace_id id actor_id kind contact_id company_id restricted created_at"
+    "crm.record_item": "workspace_id id actor_id kind contact_id company_id restricted created_at deal_id work_id revision"
   }
 }
