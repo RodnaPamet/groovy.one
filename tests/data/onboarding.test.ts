@@ -84,7 +84,7 @@ test("operator codes enroll distinct MFA owners without sharing clients or grant
   assert.equal(initial.workspaces[0].name, "Ridge Café");
   const crm = await store.execute(admin.token, id, "GET");
   assert.deepEqual(crm.contacts, []);
-  assert.equal(crm.stages.length, 5);
+  assert.equal(crm.stages.length, 6);
   await assert.rejects(store.execute(admin.token, "studio", "GET"), denied);
   await assert.rejects(prepare(bootstrap), invalidCode);
   await assert.rejects(prepare(await issue("initial")), invalidCode);

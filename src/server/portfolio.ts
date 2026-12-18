@@ -116,7 +116,7 @@ async function createClient(
   await tx.query("INSERT INTO crm.pipeline VALUES ($1,'sales','Sales')", [id]);
   for (const [position, stage] of stages.entries()) {
     await tx.query(
-      "INSERT INTO crm.stage(workspace_id,id,name,position,status) VALUES ($1,$2,$3,$4,CASE WHEN $2='won' THEN 'won' ELSE 'open' END)",
+      "INSERT INTO crm.stage(workspace_id,id,name,position,status) VALUES ($1,$2,$3,$4,CASE WHEN $2 IN ('won','lost') THEN $2 ELSE 'open' END)",
       [id, stage.id, stage.name, position],
     );
   }

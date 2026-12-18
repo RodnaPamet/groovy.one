@@ -783,6 +783,64 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
       );
     },
   );
+  await t.test("overlapping batches commit only the winning set", async () => {
+    const contactId = (await store.execute(token, "studio", "GET")).contacts[0]
+      .id;
+    const run = (body: object) =>
+      store.manage(token, "studio", "pipelines", body);
+    const items = [];
+    for (const title of ["Alpha", "Beta", "Gamma"])
+      items.push(
+        (await run({
+          action: "createDeal",
+          contactId,
+          title,
+          stageId: "new",
+          currency: "JPY",
+          amountMinor: 100,
+          probability: 50,
+        })) as { id: string; version: number },
+      );
+    const outcomes = await Promise.allSettled([
+      run({
+        action: "bulk",
+        items: [items[0], items[1]],
+        stageId: "qualified",
+      }),
+      run({ action: "bulk", items: [items[2], items[1]], stageId: "won" }),
+    ]);
+    assert.equal(outcomes.filter((r) => r.status === "fulfilled").length, 1);
+    assert.ok(
+      outcomes.some((r) => r.status === "rejected" && r.reason.status === 409),
+    );
+    const ids = items.map((d) => d.id);
+    for (const table of ["crm.stage_change", "jobs.outbox"]) {
+      const result = await root.query(
+        "SELECT opportunity_id FROM " +
+          table +
+          " WHERE opportunity_id=ANY($1::uuid[])",
+        [ids],
+      );
+      assert.equal(result.rows.length, 5);
+      assert.equal(
+        result.rows.filter((r) => r.opportunity_id === ids[1]).length,
+        2,
+      );
+    }
+    const projected = await root.query(
+      "SELECT stage_id FROM crm.opportunity WHERE id=ANY($1::uuid[]) ORDER BY stage_id",
+      [ids],
+    );
+    assert.deepEqual(
+      projected.rows.map((r) => r.stage_id),
+      [
+        "new",
+        ...Array(2).fill(
+          outcomes[0].status === "fulfilled" ? "qualified" : "won",
+        ),
+      ],
+    );
+  });
   await t.test("two concurrent moves commit one visit", async () => {
     const contactId = (await store.execute(token, "studio", "GET")).contacts[0]
       .id;

@@ -7,6 +7,7 @@ import { CrmError } from "./validation";
 
 const id = z.uuid().toLowerCase();
 const stageId = z.string().min(1).max(40);
+const reason = z.enum(["price", "timing", "competitor", "other"]).optional();
 const commands = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("board") }),
   z.strictObject({ action: z.literal("list"), contactId: id }),
@@ -37,7 +38,16 @@ const commands = z.discriminatedUnion("action", [
     id,
     version: z.int().positive(),
     stageId,
-    lossReason: z.enum(["price", "timing", "competitor", "other"]).optional(),
+    lossReason: reason,
+  }),
+  z.strictObject({
+    action: z.literal("bulk"),
+    stageId,
+    lossReason: reason,
+    items: z
+      .array(z.strictObject({ id, version: z.int().positive() }))
+      .min(1)
+      .max(50),
   }),
   z.strictObject({
     action: z.literal("retire"),
@@ -98,6 +108,9 @@ export async function pipelines(
       "ACCESS_DENIED",
       "Your role does not allow this action.",
     );
+  const readOnly = process.env.GROOVY_PIPELINE_READ_ONLY === "1";
+  if (readOnly && cmd.action !== "board" && cmd.action !== "list")
+    throw new CrmError(503, "MOVES_PAUSED", "Stage changes are paused.");
   const { rows: stages } = await tx.query<Stage>(
     `SELECT s.id,s.pipeline_id,s.name,s.status,p.name AS pipeline
  FROM crm.stage s JOIN crm.pipeline p ON p.workspace_id=s.workspace_id AND p.id=s.pipeline_id
@@ -157,8 +170,33 @@ export async function pipelines(
       )
     ).rows;
   }
-  if (cmd.action === "list" || cmd.action === "board")
+  if (cmd.action === "list" || cmd.action === "board") {
+    const history = new Map<
+      string,
+      { name: string; at: Date; stage: string; version: number }[]
+    >();
+    const visits = await tx.query<{
+      id: string;
+      stage: string;
+      name: string;
+      at: Date;
+      version: number;
+    }>(
+      `
+      SELECT h.opportunity_id AS id,h.to_stage AS stage,s.name,h.changed_at AS at,h.version
+      FROM crm.stage_change h JOIN crm.stage s ON s.workspace_id=h.workspace_id AND s.id=h.to_stage
+      JOIN crm.opportunity o ON o.workspace_id=h.workspace_id AND o.id=h.opportunity_id
+      JOIN crm.contact c ON c.workspace_id=o.workspace_id AND c.id=o.contact_id
+      WHERE h.workspace_id=$1 AND ($2::uuid IS NULL OR c.id=$2) ORDER BY h.version DESC`,
+      [w, cmd.action === "list" ? cmd.contactId : null],
+    );
+    for (const { id, ...visit } of visits.rows) {
+      const entries = history.get(id) ?? [];
+      entries.push(visit);
+      history.set(id, entries);
+    }
     return {
+      readOnly,
       workspaceId: w,
       role,
       stages,
@@ -167,7 +205,9 @@ export async function pipelines(
           ? deals("o.workspace_id", w)
           : deals("o.contact_id", cmd.contactId))
       ).map((row) => {
-        const { status, pipeline_id } = stage(row.stage_id);
+        const visits = history.get(row.id)!;
+        const stageId = readOnly ? visits[0].stage : row.stage_id;
+        const { status, pipeline_id } = stage(stageId);
         return {
           id: row.id,
           version: row.version,
@@ -182,11 +222,13 @@ export async function pipelines(
             status === "won" ? 100 : status === "lost" ? 0 : row.probability,
           status,
           lossReason: row.loss_reason,
-          stageId: row.stage_id,
+          stageId,
+          visits,
           pipelineId: pipeline_id,
         };
       }),
     };
+  }
   const target = stage(cmd.stageId);
   async function visit(
     id: string,
@@ -233,6 +275,7 @@ export async function pipelines(
         { id: row.contact_id, version: row.version, stageId: to.id },
         new Date(),
         actor,
+        reason,
       );
       return { id: row.id, version: row.version + 1 };
     }
@@ -242,17 +285,26 @@ export async function pipelines(
     );
     return visit(row.id, row.contact_id, row.version + 1, row.stage_id, to.id);
   }
-  if (cmd.action === "move") {
-    const [row] = await deals("o.id", cmd.id);
-    if (!row) missing();
+  if (cmd.action === "move" || cmd.action === "bulk") {
+    const items = cmd.action === "move" ? [cmd] : cmd.items;
     if (
-      row.version !== cmd.version ||
-      row.stage_id === target.id ||
-      stage(row.stage_id).pipeline_id !== target.pipeline_id ||
+      new Set(items.map((i) => i.id)).size !== items.length ||
       (target.status === "lost") !== Boolean(cmd.lossReason)
     )
       conflict();
-    return move(row, target, cmd.lossReason ?? null);
+    const changes = [];
+    for (const item of items) {
+      const [row] = await deals("o.id", item.id);
+      if (!row) missing();
+      if (
+        row.version !== item.version ||
+        row.stage_id === target.id ||
+        stage(row.stage_id).pipeline_id !== target.pipeline_id
+      )
+        conflict();
+      changes.push(await move(row, target, cmd.lossReason ?? null));
+    }
+    return cmd.action === "move" ? changes[0] : { moved: changes.length };
   }
   // Keep the contact editor's fixed Sales taxonomy and all terminal states.
   if (target.pipeline_id === "sales" || target.status !== "open") conflict();

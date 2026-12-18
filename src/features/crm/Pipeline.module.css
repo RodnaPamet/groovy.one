@@ -130,3 +130,36 @@
     margin: 0;
   }
 }
+.pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+}
+.pick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.detail summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: list-item;
+  padding-top: 10px;
+}
+@media (max-width: 767px) {
+  .list article {
+    position: relative;
+  }
+  .pick {
+    position: absolute;
+    left: 0;
+    top: 10px;
+  }
+  .list article button {
+    padding-left: 48px;
+    min-height: 44px;
+  }
+}

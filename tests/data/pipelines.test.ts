@@ -32,10 +32,13 @@ test("independent deals, scoped stage retirement and append-only visits", async 
     id: string;
     version: number;
     moved: number;
+    readOnly: boolean;
     stages: { name: string; pipeline: string; id: string }[];
     deals: {
       id: string;
       version: number;
+      stageId: string;
+      visits: { stage: string; version: number }[];
       status: string;
       expectedClose: string;
       amountMinor: number;
@@ -67,6 +70,7 @@ test("independent deals, scoped stage retirement and append-only visits", async 
   const create = { action: "createPipeline", name: "Renewals" };
   await call(read, 404, owner, "harbor");
   await call({ ...create, ownerId: contactId }, 400);
+  let editor = "";
   for (const role of ["viewer", "editor"]) {
     const email = role + "@example.test";
     const { code } = (await store.manage(owner, "studio", "team", {
@@ -81,6 +85,7 @@ test("independent deals, scoped stage retirement and append-only visits", async 
       password: newToken(),
     });
     assert.ok(token);
+    if (role === "editor") editor = token;
     await call(read, 200, token);
     assert.equal(
       (await call({ action: "board" }, 200, token)).deals.length,
@@ -110,7 +115,11 @@ test("independent deals, scoped stage retirement and append-only visits", async 
   await call({ ...deal, amountMinor: 0.1 }, 400);
   await call({ ...deal, stageId: won }, 409);
   const { id } = await call(deal);
-  await call({ ...deal, expectedClose: undefined, stageId: "new" });
+  const extra = await call(
+    { ...deal, expectedClose: undefined, stageId: "new" },
+    200,
+    editor,
+  );
   const retire = { action: "retire", stageId: a };
   await call(retire, 409);
   await call({ ...retire, replacementId: "qualified" }, 409);
@@ -164,4 +173,90 @@ test("independent deals, scoped stage retirement and append-only visits", async 
     ),
     { code: "42501" },
   );
+
+  const primary = { id: first.id, version: first.version + 1 };
+  const secondary = { id: extra.id, version: 1 };
+  const batch = {
+    action: "bulk",
+    stageId: "qualified",
+    items: [primary, secondary],
+  };
+  await call({ ...batch, items: [primary, primary] }, 409);
+  await call({ ...batch, items: Array(51).fill(primary) }, 400);
+  await call({ ...batch, stageId: a }, 404);
+  await call({ ...batch, items: [primary, { ...secondary, version: 2 }] }, 409);
+  await call({ ...batch, items: [primary, { id, version: 4 }] }, 409);
+  const { members } = (await store.manage(owner, "studio", "team")) as {
+    members: { id: string; email: string }[];
+  };
+  await store.manage(owner, "studio", "team", {
+    action: "revoke",
+    id: members.find((m) => m.email === "editor@example.test")!.id,
+  });
+  await call(batch, 403, editor);
+  assert.equal((await call(batch)).moved, 2);
+  const current = await call(read);
+  assert.equal(current.deals[0].visits.length, 3);
+  assert.equal(
+    current.deals.find((d) => d.id === secondary.id)!.stageId,
+    "qualified",
+  );
+  await assert.rejects(
+    store.execute(owner, "studio", "PATCH", {
+      id: contactId,
+      version: primary.version + 1,
+      stageId: "lost",
+    }),
+    { code: "LOSS_REQUIRED" },
+  );
+  const lose = {
+    action: "move",
+    id: first.id,
+    version: primary.version + 1,
+    stageId: "lost",
+    lossReason: "timing",
+  };
+  await call(lose);
+  assert.equal((await call(read)).deals[0].lossReason, "timing");
+  const reopen = {
+    action: "move",
+    id: first.id,
+    version: lose.version + 1,
+    stageId: "new",
+  };
+  process.env.GROOVY_PIPELINE_READ_ONLY = "1";
+  try {
+    await call(batch, 503);
+    await call(reopen, 503);
+    await assert.rejects(
+      store.execute(owner, "studio", "PATCH", {
+        id: contactId,
+        version: reopen.version,
+        stageId: "won",
+      }),
+      { code: "MOVES_PAUSED" },
+    );
+    // Simulate drift in a disposable projection. The visit log is authoritative.
+    await inWorkspace(db, owner, "studio", (tx) =>
+      tx.query("UPDATE crm.opportunity SET stage_id='new' WHERE id=$1", [
+        first.id,
+      ]),
+    );
+    const replay = await call(read);
+    assert.ok(replay.readOnly);
+    assert.deepEqual(
+      replay.deals[0].visits.map((v) => v.stage),
+      ["lost", "qualified", "won", "new"],
+    );
+    assert.equal(replay.deals[0].stageId, "lost");
+    await inWorkspace(db, owner, "studio", (tx) =>
+      tx.query("UPDATE crm.opportunity SET stage_id='lost' WHERE id=$1", [
+        first.id,
+      ]),
+    );
+  } finally {
+    delete process.env.GROOVY_PIPELINE_READ_ONLY;
+  }
+  await call(reopen);
+  assert.equal((await call(read)).deals[0].lossReason, null);
 });

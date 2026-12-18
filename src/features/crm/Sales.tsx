@@ -141,7 +141,7 @@ export function Overview({
   const [values, setValues] = useState(true);
   const { contacts, stages } = data;
   const wins = contacts.filter((c) => c.opportunity.stageId === "won");
-  const open = contacts.filter((c) => c.opportunity.stageId !== "won");
+  const open = contacts.filter((c) => !["won","lost"].includes(c.opportunity.stageId));
   const grouped = stages.map((s) => {
     const rows = contacts.filter((c) => c.opportunity.stageId === s.id);
     return { ...s, amount: total(rows), count: rows.length };

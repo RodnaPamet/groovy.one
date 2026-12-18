@@ -312,6 +312,15 @@ for (const { width, height, theme } of profiles) {
         page.getByLabel("Move deal"),
       );
       await button(page, "Close details").tap();
+      await page.getByLabel("Select Brand identity", { exact: true }).check();
+      await page.getByLabel("Destination stage").selectOption("lost");
+      await page.getByLabel("Batch loss reason").selectOption("timing");
+      await capture(
+        "bulk-move",
+        "Sales pipeline",
+        button(page, "Move selected"),
+      );
+      await button(page, "Clear selection").tap();
       await nav("Workday");
       await capture("workday", "Workday", button(page, "Add activity"));
       await button(page, "Add activity").tap();

@@ -161,6 +161,16 @@ export async function bootstrap(db: Database, key: Buffer) {
           "utf8",
         ),
       );
+    const replay = await tx.query(
+      "SELECT to_regclass('crm.stage_replay') IS NULL AS pending",
+    );
+    if (replay.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "019-stage-recovery.sql"),
+          "utf8",
+        ),
+      );
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");

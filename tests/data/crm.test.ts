@@ -84,8 +84,8 @@ test("local CRM persists edits, enforces RLS and rejects duplicate or stale writ
   const b = await store.execute(token, "harbor", "GET");
   assert.equal(a.contacts.length, 20);
   assert.equal(b.contacts.length, 18);
-  assert.equal(a.stages.length, 5);
-  assert.ok(a.stages.every((s) => a.contacts.some((c) => c.opportunity.stageId === s.id)));
+  assert.equal(a.stages.length, 6);
+  assert.deepEqual(a.stages.filter((s) => !a.contacts.some((c) => c.opportunity.stageId === s.id)).map(s => s.id), ["lost"]);
   await assert.rejects(store.execute(token, "unknown", "GET"), { status: 403, code: "ACCESS_DENIED" });
   const tables = await store.db.query<{ relname: string }>(`
     SELECT relname FROM pg_class WHERE relnamespace='crm'::regnamespace
