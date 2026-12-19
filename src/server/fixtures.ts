@@ -12,6 +12,7 @@ export const stages = [
   { id: "proposal", name: "Proposal" },
   { id: "negotiation", name: "Negotiation" },
   { id: "won", name: "Won" },
+  { id: "lost", name: "Lost" },
 ];
 
 type Example = [name: string, company: string, title: string, value: number, stage: number, notes: string];

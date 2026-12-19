@@ -258,7 +258,7 @@ export default function Editor({
             <label>
               Stage
               <select name="stage" defaultValue={opp?.stageId}>
-                {data.stages.map((s) => (
+                {data.stages.filter(s=>s.id!=="lost"||opp?.stageId==="lost").map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>

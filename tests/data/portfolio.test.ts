@@ -220,7 +220,7 @@ test("agency owners can provision isolated clients through the portfolio route",
     const data = await ok(await crmAt(id));
     assert.equal(data.workspaceId, id);
     assert.deepEqual(data.contacts, []);
-    assert.equal(data.stages.length, 5);
+    assert.equal(data.stages.length, 6);
     assert.deepEqual(data.stages, stages);
     const { members } = await ok(await team.GET(request("team?workspace=" + id, admin)));
     assert.equal(members.length, 1);

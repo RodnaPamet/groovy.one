@@ -15,6 +15,7 @@ type Stage = {
   status: string;
 };
 type Deal = {
+  visits: { name: string; at: string; version: number }[];
   id: string;
   contactId: string;
   primary: boolean;
@@ -31,6 +32,7 @@ type Deal = {
   lossReason: string | null;
 };
 type Snapshot = {
+  readOnly: boolean;
   workspaceId: string;
   role: string;
   stages: Stage[];
@@ -103,6 +105,12 @@ export function Pipeline({
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [revision, reload] = useState(0);
+  const [picked, pick] = useState<string[]>([]);
+  const [bulkStage, setBulkStage] = useState("");
+  const position = useRef<{ x: number; y: number; lane: number } | undefined>(
+    undefined,
+  );
+  const board = useRef<HTMLDivElement>(null);
   const dragging = useRef("");
   const focus = useRef("");
   const contacts = new Map(data.contacts.map((c) => [c.id, c]));
@@ -119,6 +127,8 @@ export function Pipeline({
         }
         const moved = result.deals.find((d) => d.id === focus.current);
         if (moved) setMobile(moved.stageId);
+        pick([]);
+        setBulkStage("");
         setSnapshot(result);
         setSaving(false);
       })
@@ -137,7 +147,16 @@ export function Pipeline({
   }, [request, url, workspace.id, workspace.role, data, revision, onDenied]);
   useEffect(() => {
     if (snapshot && focus.current) {
-      document.getElementById("move-" + focus.current)?.focus();
+      const restore = position.current;
+      const control = document.getElementById("move-" + focus.current);
+      (control ?? document.getElementById("pipeline-view"))?.focus({
+        preventScroll: !!restore,
+      });
+      if (restore) {
+        window.scrollTo(restore.x, restore.y);
+        if (board.current) board.current.scrollLeft = restore.lane;
+        position.current = undefined;
+      }
       focus.current = "";
     }
   }, [snapshot]);
@@ -156,8 +175,11 @@ export function Pipeline({
         (!filters.mine || d.ownerId === user),
     ) ?? [];
   const detail = snapshot?.deals.find((d) => d.id === selected);
-  const locked = busy || saving;
+  const locked = busy || saving || !!snapshot?.readOnly;
+  const batch = rows.filter((d) => picked.includes(d.id));
   function change(next: Partial<typeof filters>) {
+    pick([]);
+    setBulkStage("");
     setFilters({ ...filters, ...next });
     setMobile("");
     setNotice("");
@@ -167,7 +189,7 @@ export function Pipeline({
     select("");
     setLoss("");
   }
-  async function move(d: Deal, id: string, reason?: string) {
+  async function move(d: Deal, id: string, reason?: string, bulk = false) {
     if (locked || id === d.stageId) return;
     const stage = stages.find((s) => s.id === id);
     if (!stage) return;
@@ -177,19 +199,38 @@ export function Pipeline({
       return;
     }
     setDestination("");
+    const previous = {
+      x: window.scrollX,
+      y: window.scrollY,
+      lane: board.current?.scrollLeft ?? 0,
+    };
     setSaving(true);
     setError("");
     setNotice("");
     try {
-      await request(url, {
-        action: "move",
-        id: d.id,
-        version: d.version,
-        stageId: id,
-        lossReason: reason,
-      });
+      await request(
+        url,
+        bulk
+          ? {
+              action: "bulk",
+              stageId: id,
+              lossReason: reason,
+              items: batch.map(({ id, version }) => ({ id, version })),
+            }
+          : {
+              action: "move",
+              id: d.id,
+              version: d.version,
+              stageId: id,
+              lossReason: reason,
+            },
+      );
       setMobile(id);
-      setNotice("Moved to " + stage.name + ".");
+      setNotice(
+        (bulk ? "Moved " + batch.length + " deals to " : "Moved to ") +
+          stage.name +
+          ".",
+      );
       setLoss("");
     } catch (e) {
       if (e instanceof AccessError && [401, 403].includes(e.status)) {
@@ -197,13 +238,14 @@ export function Pipeline({
         return;
       }
       setLoss("");
+      position.current = previous;
       setError(
         e instanceof AccessError && e.status === 409
           ? "This deal changed. Review the latest stage and try the move again."
           : "Move could not be confirmed. Check the stage before retrying.",
       );
     } finally {
-      if (!selected) focus.current = d.id;
+      focus.current = selected ? "drawer" : d.id;
       try {
         onData(await records(request, workspace, undefined));
       } catch (e) {
@@ -220,7 +262,7 @@ export function Pipeline({
     const name = contacts.get(d.contactId)?.name;
     return (
       <select
-        id={drawer ? undefined : "move-" + d.id}
+        id={drawer ? "move-drawer" : "move-" + d.id}
         aria-label={
           drawer ? "Move deal" : "Move " + (d.primary && name ? name : d.title)
         }
@@ -268,6 +310,26 @@ export function Pipeline({
           setTarget("");
         }}
       >
+        {view === "list" && !busy && !snapshot?.readOnly && (
+          <label className={styles.pick}>
+            <input
+              type="checkbox"
+              aria-label={"Select " + d.title}
+              checked={picked.includes(d.id)}
+              disabled={
+                saving || (picked.length >= 50 && !picked.includes(d.id))
+              }
+              onChange={(e) => {
+                pick(
+                  e.target.checked
+                    ? [...picked, d.id]
+                    : picked.filter((id) => id !== d.id),
+                );
+                setBulkStage("");
+              }}
+            />
+          </label>
+        )}
         <button type="button" onClick={() => select(d.id)}>
           {view === "board" && <GripVertical size={15} />}
           <b>{d.title}</b>
@@ -333,12 +395,17 @@ export function Pipeline({
         <div className={styles.switch}>
           <button
             aria-pressed={view === "board"}
-            onClick={() => setView("board")}
+            onClick={() => {
+              pick([]);
+              setBulkStage("");
+              setView("board");
+            }}
           >
             <Columns3 size={16} />
             Board
           </button>
           <button
+            id="pipeline-view"
             aria-pressed={view === "list"}
             onClick={() => setView("list")}
           >
@@ -347,13 +414,80 @@ export function Pipeline({
           </button>
         </div>
       </div>
+      {snapshot?.readOnly && (
+        <p>Stage changes paused. Showing the latest recorded visits.</p>
+      )}
       {!detail && warning}
       <p role="status" className={styles.summary}>
-        {notice ||
-          (!snapshot && !error
-            ? "Loading deals…"
-            : rows.length + " deals · " + totals(rows))}
+        {notice}{" "}
+        {snapshot
+          ? rows.length + " deals · " + totals(rows)
+          : !error && "Loading deals…"}
       </p>
+      {batch.length > 0 && (
+        <form
+          className={styles.tools}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const reason = new FormData(e.currentTarget).get("reason");
+            move(
+              batch[0],
+              bulkStage,
+              reason ? String(reason) : undefined,
+              true,
+            );
+          }}
+        >
+          <b>
+            {batch.length} selected · {totals(batch)}
+          </b>
+          <select
+            aria-label="Destination stage"
+            required
+            value={bulkStage}
+            disabled={locked}
+            onChange={(e) => setBulkStage(e.target.value)}
+          >
+            <option value="">Choose stage</option>
+            {stages.map((s) => (
+              <option
+                key={s.id}
+                value={s.id}
+                disabled={batch.some((d) => d.stageId === s.id)}
+              >
+                {s.name}
+              </option>
+            ))}
+          </select>
+          {stages.find((s) => s.id === bulkStage)?.status === "lost" && (
+            <select
+              required
+              name="reason"
+              aria-label="Batch loss reason"
+              defaultValue=""
+            >
+              <option value="">Choose reason</option>
+              {["price", "timing", "competitor", "other"].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          )}
+          <Button type="submit" disabled={locked || !bulkStage}>
+            Move selected
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={saving}
+            onClick={() => {
+              pick([]);
+              setBulkStage("");
+            }}
+          >
+            Clear selection
+          </Button>
+        </form>
+      )}
       {snapshot &&
         (view === "list" ? (
           <div className={styles.list}>
@@ -376,6 +510,7 @@ export function Pipeline({
               </select>
             </label>
             <div
+              ref={board}
               className={"crm-board " + styles.board}
               style={{ "--lanes": stages.length } as React.CSSProperties}
             >
@@ -459,6 +594,14 @@ export function Pipeline({
                     ? "Team member"
                     : contacts.get(detail.contactId)?.owner || "Unassigned"}
               </p>
+              <details>
+                <summary>Stage history</summary>
+                {detail.visits.map((v) => (
+                  <p key={v.version}>
+                    {v.name} · {new Date(v.at).toLocaleString()}
+                  </p>
+                ))}
+              </details>
               {detail.lossReason && <p>Loss reason · {detail.lossReason}</p>}
               {loss ? (
                 <form

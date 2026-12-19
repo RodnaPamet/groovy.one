@@ -80,7 +80,7 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
     return { workspaceId, workspaces, stages, contacts: rows.map((row) => decode(row, crypto)) };
   }
 
-  async function save(input: ContactInput | ContactUpdate, createdAt = new Date(), actor?: string) {
+  async function save(input: ContactInput | ContactUpdate, createdAt = new Date(), actor?: string, lossReason?: string | null) {
     let previous: Contact | undefined;
     if ("id" in input) {
       // Lock the aggregate root before updating its deal or writing history.
@@ -97,6 +97,12 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
     const deal = previous?.opportunity;
     const opportunityId = deal?.id ?? randomUUID();
     const stage = input.stageId ?? deal?.stageId ?? stages[0].id;
+    if (stage !== deal?.stageId) {
+      if (stage === "lost" && !lossReason)
+        throw new CrmError(400, "LOSS_REQUIRED", "Choose a loss reason in Pipeline.");
+      if (deal && process.env.GROOVY_PIPELINE_READ_ONLY === "1")
+        throw new CrmError(503, "MOVES_PAUSED", "Stage changes are paused.");
+    }
     const name = input.name ?? previous!.name;
     const company = input.company ?? previous?.company ?? "";
     const email = input.email ?? previous?.email ?? "";
@@ -124,8 +130,9 @@ export function crmRepository(tx: Transaction, workspaceId: string, crypto: Work
           owner_enc=$7, source_enc=$8, notes_enc=$9, email_index=$10, version=version+1
         WHERE workspace_id=$1 AND id=$2`, fields);
       await tx.query(`
-        UPDATE crm.opportunity SET stage_id=$3, title_enc=$4, value_cents=$5
-        WHERE workspace_id=$1 AND id=$2`, opportunity);
+        UPDATE crm.opportunity SET stage_id=$3, title_enc=$4, value_cents=$5,
+          loss_reason=CASE WHEN $3='lost' THEN coalesce($6,loss_reason) ELSE NULL END
+        WHERE workspace_id=$1 AND id=$2`, [...opportunity, lossReason ?? null]);
     } else {
       await tx.query(`
         INSERT INTO crm.contact (workspace_id, id, name_enc, email_enc, phone_enc, company_enc,
