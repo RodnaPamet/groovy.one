@@ -4,5 +4,5 @@
     {"width": 360, "height": 780, "theme": "light"},
     {"width": 390, "height": 844, "theme": "light"}
   ],
-  "states": ["drawer", "contact-cards", "selection", "contact-sheet", "relationships", "preferences", "advanced-filter", "import-review", "stage", "deal-list", "deal-details", "bulk-move", "workday", "activity", "connection", "brief", "paid-review", "quote", "approval"]
+  "states": ["drawer", "contact-cards", "selection", "contact-sheet", "relationships", "preferences", "advanced-filter", "import-review", "stage", "deal-list", "deal-details", "bulk-move", "workday", "activity", "form-editor", "form-preview", "connection", "brief", "paid-review", "quote", "approval"]
 }

@@ -3,7 +3,7 @@ import { decrypt, encrypt, recordCrypto, type Purpose } from "./protection";
 import type { Transaction } from "./types";
 
 // Local substitute for KMS. Never accept a key ID or context from request data.
-function wrappingKey(root: Buffer) {
+export function wrappingKey(root: Buffer) {
   if (root.length !== 32) throw Error("Invalid wrapping key");
   return Buffer.from(
     hkdfSync("sha256", root, "groovy.one", "workspace-key/local-v1", 32),

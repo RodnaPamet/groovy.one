@@ -57,6 +57,39 @@
       ]
     },
     {
+      "name": "crm.form_receipt",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, form_id) REFERENCES crm.hosted_form(workspace_id, id)"
+      ],
+      "policies": [
+        "intake_only PERMISSIVE INSERT TO app_user CHECK (((form_id)::text = current_setting('app.form_id'::text, true)) AND (EXISTS ( SELECT\n   FROM crm.hosted_form f\n  WHERE (f.active AND (f.workspace_id = form_receipt.workspace_id) AND (f.id = form_receipt.form_id)))))",
+        "receipt_admin PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)"
+      ]
+    },
+    {
+      "name": "crm.hosted_form",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT",
+        "app_user UPDATE(active)"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id) REFERENCES crm.workspace(workspace_id)"
+      ],
+      "policies": [
+        "form_admin PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)",
+        "form_open PERMISSIVE SELECT TO app_user USING (active AND ((id)::text = current_setting('app.form_id'::text, true)))",
+        "form_publish PERMISSIVE INSERT TO app_user CHECK (active AND crm.has_access(workspace_id, 'admin'::text))",
+        "form_withdraw PERMISSIVE UPDATE TO app_user USING (active AND crm.has_access(workspace_id, 'admin'::text)) CHECK ((NOT active) AND crm.has_access(workspace_id, 'admin'::text))"
+      ]
+    },
+    {
       "name": "crm.import_entry",
       "scope": "workspace",
       "grants": [

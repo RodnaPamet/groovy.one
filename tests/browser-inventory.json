@@ -1,7 +1,8 @@
 {
-  "specFiles": 16,
-  "cases": 36,
+  "specFiles": 17,
+  "cases": 37,
   "behaviors": {
+    "hosted forms": ["src/features/forms/Forms.tsx", "forms.spec.ts", "hosted embeds validate without staff access and expire on replacement"],
     "bulk stage changes": ["src/features/crm/Pipeline.tsx", "pipeline.spec.ts", "one hundred transitions keep scoped totals and keyboard moves consistent"],
     "daily work": ["src/features/crm/Workday.tsx", "workday.spec.ts", "a completed follow-up promotes the next task and preserves outcomes"],
     "deal pipeline": ["src/features/crm/Pipeline.tsx", "pipeline.spec.ts", "deal views preserve filters and recover a stale move"],

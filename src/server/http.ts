@@ -2,7 +2,7 @@ import { digest } from "./credentials";
 import { type CrmStore, demoStore } from "./store";
 import { CrmError, requireWorkspace } from "./validation";
 
-function checkAccess(request: Request, area: Area) {
+export function checkAccess(request: Request, area: Area) {
   const url = new URL(request.url);
   const host = request.headers.get("host") || url.host;
   const expected = process.env.GROOVY_DEMO_ORIGIN;
@@ -36,7 +36,7 @@ function checkAccess(request: Request, area: Area) {
   return { origin, workspace: ids[0] ?? "" };
 }
 
-async function readJson(request: Request, area: Area): Promise<unknown> {
+export async function readJson(request: Request, area: Area): Promise<unknown> {
   const limit = area === "imports" ? 256 : 32;
   if (
     request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
@@ -106,6 +106,7 @@ type Area =
   | "imports"
   | "pipelines"
   | "workday"
+  | "forms"
   | "preferences"
   | "records"
   | "support"

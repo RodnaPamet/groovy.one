@@ -7,6 +7,7 @@ import {
   ChevronsUpDown,
   Columns3,
   CalendarCheck,
+  ClipboardList,
   LayoutDashboard,
   Building2,
   LogOut,
@@ -52,6 +53,7 @@ import type {
 import { initials, matches, records } from "./records";
 import Editor from "./Editor";
 import { Pipeline } from "./Pipeline";
+import { Forms } from "../forms/Forms";
 import { Workday } from "./Workday";
 import { Overview, People } from "./Sales";
 
@@ -60,6 +62,7 @@ const pages = [
   { id: "contacts", name: "Contacts", icon: Users },
   { id: "pipeline", name: "Pipeline", icon: Columns3 },
   { id: "workday", name: "Workday", icon: CalendarCheck },
+  { id: "forms", name: "Forms", icon: ClipboardList },
   { id: "creative", name: "Creative Studio", icon: Video },
   { id: "clients", name: "Clients", icon: Building2 },
   { id: "team", name: "Team", icon: UsersRound },
@@ -70,7 +73,12 @@ type Page = (typeof pages)[number]["id"];
 
 function availablePages(role: ClientWorkspace["role"]) {
   return pages.filter(({ id }) => {
-    if (id === "operations" || id === "integrations" || id === "team")
+    if (
+      id === "forms" ||
+      id === "operations" ||
+      id === "integrations" ||
+      id === "team"
+    )
       return role === "admin";
     if (id === "creative") return role !== "viewer";
     return true;
@@ -741,6 +749,9 @@ function Client({
             stage={stage}
             setStage={setStage}
           />
+        )}
+        {page === "forms" && workspace.role === "admin" && (
+          <Forms workspace={workspace.id} onDenied={onDenied} />
         )}
         {page === "workday" && (
           <Workday
