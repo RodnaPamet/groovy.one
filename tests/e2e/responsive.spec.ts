@@ -326,6 +326,13 @@ for (const { width, height, theme } of profiles) {
       await button(page, "Add activity").tap();
       await capture("activity", "Workday", button(page, "Save activity"));
       await button(page, "Cancel").tap();
+      await nav("Forms");
+      await capture("form-editor", "Lead forms", page.getByLabel("Form title"));
+      await capture(
+        "form-preview",
+        "Lead forms",
+        button(page, "Validate preview"),
+      );
       await nav("Integrations");
       const runway = page.getByRole("region", { name: "Runway", exact: true });
       await runway.getByRole("button", { name: "Set up" }).tap();

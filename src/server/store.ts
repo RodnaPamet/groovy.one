@@ -1,3 +1,4 @@
+import { forms, intake } from "./forms";
 import { workday } from "./workday";
 import { pipelines } from "./pipelines";
 import { preferences } from "./preferences";
@@ -170,6 +171,13 @@ export async function bootstrap(db: Database, key: Buffer) {
           path.join(process.cwd(), "db", "019-stage-recovery.sql"),
           "utf8",
         ),
+      );
+    const hosted = await tx.query(
+      "SELECT to_regclass('crm.hosted_form') IS NULL AS pending",
+    );
+    if (hosted.rows[0].pending)
+      await tx.exec(
+        await readFile(path.join(process.cwd(), "db", "020-forms.sql"), "utf8"),
       );
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
@@ -365,6 +373,7 @@ function createStore(
       | "imports"
       | "pipelines"
       | "workday"
+      | "forms"
       | "records"
       | "team"
       | "integrations"
@@ -386,6 +395,19 @@ function createStore(
         },
         "admin",
         area === "imports" ? "imports.access" : "preferences.access",
+        db,
+      );
+    if (area === "forms")
+      return inWorkspace(
+        app,
+        token,
+        id,
+        async (tx) => {
+          await lockIdentities(tx, id, true);
+          return forms(tx, id, key, body);
+        },
+        "admin",
+        "forms.manage",
         db,
       );
     if (area === "workday")
@@ -559,6 +581,8 @@ function createStore(
     db,
     session,
     manage,
+    intake: (id: string, body: unknown) =>
+      app.transaction((tx) => intake(tx, key, id, body)),
     support: (token: string, body: unknown) =>
       withAgencySession(token, "support.access", (tx, user, rid) =>
         supportRequest(tx, key, user, rid, body),

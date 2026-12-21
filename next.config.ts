@@ -7,9 +7,12 @@ const config: NextConfig = {
   async headers() {
     return [
       {
+        source: "/((?!f/[a-f0-9-]{36}$).*)",
+        headers: [{ key: "X-Frame-Options", value: "DENY" }],
+      },
+      {
         source: "/:path*",
         headers: [
-          { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "no-referrer" },
         ],

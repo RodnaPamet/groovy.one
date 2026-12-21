@@ -902,6 +902,44 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
       );
     },
   );
+  await t.test(
+    "a public receipt cannot inherit a pooled staff session",
+    async () => {
+      const result = (await store.manage(token, "studio", "forms", {
+        action: "publish",
+        previous: null,
+        form: { title: "Contact", fields: ["email"], consent: "Please reply." },
+      })) as { form: { id: string } };
+      const id = result.form.id;
+      await store.intake(id, { email: "canary@example.test", consent: true });
+      await assert.rejects(
+        store.intake(id, {
+          email: "canary@example.test",
+          consent: true,
+          workspace: "harbor",
+        }),
+        { status: 400 },
+      );
+      assert.equal(
+        (
+          await app.transaction(async (tx) => {
+            await tx.exec("SET LOCAL ROLE app_user");
+            return tx.query("SELECT * FROM crm.hosted_form");
+          })
+        ).rows.length,
+        0,
+      );
+      const receipts = await root.query(
+        "SELECT workspace_id FROM crm.form_receipt",
+      );
+      assert.deepEqual(receipts.rows, [{ workspace_id: "studio" }]);
+      await store.manage(token, "studio", "forms", {
+        action: "withdraw",
+        previous: id,
+      });
+      await assert.rejects(store.intake(id, undefined), { status: 410 });
+    },
+  );
   const fixture = {
     root,
     key,

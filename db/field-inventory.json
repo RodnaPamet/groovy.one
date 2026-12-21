@@ -1,4 +1,8 @@
 {
+  "workspaceForms": {
+    "crm.hosted_form": "wrapped schema_enc",
+    "crm.form_receipt": "payload_enc"
+  },
   "workspaceRecords": {
     "crm.contact": "company_enc email_enc name_enc notes_enc owner_enc phone_enc source_enc",
     "crm.opportunity": "title_enc",
@@ -59,6 +63,8 @@
     "crm.integration": "target_hint"
   },
   "operational": {
+    "crm.hosted_form": "workspace_id id version consent_version active published_at",
+    "crm.form_receipt": "workspace_id id form_id received_at",
     "crm.contact": "created_at id version workspace_id retired",
     "crm.integration": "binding_id credential_revision health owner_id provider revision state tested_at workspace_id",
     "crm.integration_event": "action actor_id elapsed_ms failure_code health occurred_at probe_id provider revision workspace_id",
