@@ -51,3 +51,42 @@ export function answers(form: Definition) {
     consent: z.literal(true),
   });
 }
+
+const parameter = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .regex(/^[\p{L}\p{N} ._~-]+$/u);
+export const touchSchema = z.strictObject({
+  policy: z.literal("optional-v1"),
+  allowed: z.literal(true),
+  utm_source: parameter.optional(),
+  utm_medium: parameter.optional(),
+  utm_campaign: parameter.optional(),
+  utm_content: parameter.optional(),
+  utm_term: parameter.optional(),
+  domain: z
+    .string()
+    .toLowerCase()
+    .max(253)
+    .regex(/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/)
+    .optional(),
+  ref: z.uuid().optional(),
+});
+export type Touch = z.infer<typeof touchSchema>;
+export type Inquiry = {
+  id: string;
+  submissionId: string;
+  at: string;
+  decision: string;
+  contactId: string | null;
+  formVersion: number;
+  consentVersion: number;
+  consent: string;
+  answers: Partial<Record<Field, string>>;
+  candidates: { id: string; name: string }[];
+  touch: Touch | null;
+  first: Touch | null;
+  last: Touch | null;
+};

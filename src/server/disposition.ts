@@ -62,6 +62,10 @@ export async function maintainContacts(
         await verifyKey(tx, root, true);
         if (result === "erased" || result === "compensated") {
           await tx.query(
+            "UPDATE crm.form_receipt SET payload_enc=NULL WHERE workspace_id=$1 AND contact_id=$2",
+            [workspace, id],
+          );
+          await tx.query(
             "DELETE FROM crm.record_item WHERE workspace_id=$1 AND contact_id=$2",
             [workspace, id],
           );
@@ -121,6 +125,12 @@ export async function maintainContacts(
             entry.decision !== "created" ||
             entry.contact_version !== person.version ||
             extra.length ||
+            (
+              await tx.query(
+                "SELECT FROM crm.form_receipt WHERE workspace_id=$1 AND contact_id=$2 LIMIT 1",
+                [workspace, id],
+              )
+            ).rows.length ||
             items.length ||
             events.length
           )

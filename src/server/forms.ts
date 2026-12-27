@@ -1,6 +1,16 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { definition, answers } from "../features/forms/schema";
+import { crmRepository, pageContacts } from "./crm";
+import { identityPoints } from "./imports";
+import { loadWorkspaceKey } from "./workspace-keys";
+import {
+  definition,
+  answers,
+  touchSchema,
+  type Touch,
+  type Inquiry,
+  type Field,
+} from "../features/forms/schema";
 import { encrypt, decrypt } from "./protection";
 import { wrappingKey } from "./workspace-keys";
 import { CrmError } from "./validation";
@@ -8,6 +18,13 @@ import type { Transaction } from "./types";
 
 const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("read") }),
+  z.strictObject({ action: z.literal("inbox") }),
+  z.strictObject({ action: z.literal("process") }),
+  z.strictObject({
+    action: z.literal("resolve"),
+    id: z.uuid(),
+    contactId: z.uuid(),
+  }),
   z.strictObject({
     action: z.literal("publish"),
     previous: z.uuid().nullable(),
@@ -63,6 +80,7 @@ export async function forms(
   w: string,
   root: Buffer,
   body: unknown,
+  actor: string,
 ) {
   const parsed = command.safeParse(body);
   if (!parsed.success)
@@ -72,6 +90,12 @@ export async function forms(
       "Check the title, consent and contact fields.",
     );
   const cmd = parsed.data;
+  if (
+    cmd.action === "inbox" ||
+    cmd.action === "process" ||
+    cmd.action === "resolve"
+  )
+    return inbox(tx, w, root, actor, cmd);
   const [last] = (
     await tx.query<Release>(
       "SELECT * FROM crm.hosted_form WHERE workspace_id=$1 ORDER BY version DESC LIMIT 1",
@@ -151,22 +175,165 @@ export async function intake(
     );
   const { form, key } = open(root, row);
   if (body === undefined) return form;
-  const parsed = answers(form).safeParse(body);
+  const parsed = answers(form)
+    .extend({
+      submissionId: z.uuid().toLowerCase(),
+      touch: touchSchema.optional(),
+    })
+    .safeParse(body);
   if (!parsed.success)
     throw new CrmError(
       400,
       "INVALID_ANSWERS",
       "Check the required fields and consent.",
     );
+  const { submissionId, touch, ...values } = parsed.data;
+  // Unknown references cannot redirect traffic or participate in attribution.
+  const source = touch?.ref && touch.ref !== id ? null : (touch ?? null);
   const receipt = randomUUID();
   const sealed = encrypt(
     key,
-    context(row, receipt),
-    Buffer.from(JSON.stringify(parsed.data)),
+    context(row, receipt + ":" + submissionId),
+    Buffer.from(JSON.stringify({ values, source })),
   );
   await tx.query(
-    "INSERT INTO crm.form_receipt(workspace_id,id,form_id,payload_enc) VALUES($1,$2,$3,$4)",
-    [row.workspace_id, receipt, row.id, sealed],
+    "INSERT INTO crm.form_receipt(workspace_id,id,form_id,payload_enc,submission_id,tracking_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
+    [
+      row.workspace_id,
+      receipt,
+      row.id,
+      sealed,
+      submissionId,
+      source?.ref ?? null,
+    ],
   );
   return { accepted: true };
+}
+
+type Entry = Release & {
+  receipt: string;
+  submission_id: string | null;
+  received_at: Date;
+  payload_enc: Uint8Array;
+  contact_id: string | null;
+  decision: string;
+};
+type Action =
+  | { action: "process" | "inbox" }
+  | { action: "resolve"; id: string; contactId: string };
+async function inbox(
+  tx: Transaction,
+  w: string,
+  root: Buffer,
+  actor: string,
+  cmd: Action,
+) {
+  const key = await loadWorkspaceKey(tx, root, w, "records");
+  const { rows } = await tx.query<Entry>(
+    `
+ SELECT f.*, r.id AS receipt,r.submission_id,r.received_at,r.payload_enc,r.contact_id,r.decision
+ FROM crm.form_receipt r JOIN crm.hosted_form f ON f.workspace_id=r.workspace_id AND f.id=r.form_id
+ WHERE r.workspace_id=$1 AND r.payload_enc IS NOT NULL AND r.decision<>'blocked'
+ ORDER BY r.received_at,r.id`,
+    [w],
+  );
+  const entries: Inquiry[] = [];
+  const touches = new Map<string, { first: Touch; last: Touch }>();
+  let resolved = false;
+  for (const row of rows) {
+    const { key: releaseKey, form } = open(root, row);
+    const binding = row.submission_id
+      ? row.receipt + ":" + row.submission_id
+      : row.receipt;
+    const raw = JSON.parse(
+      decrypt(releaseKey, context(row, binding), row.payload_enc).toString(),
+    );
+    const values = answers(form).parse(
+      row.submission_id ? raw.values : raw,
+    ) as Partial<Record<Field, string>>;
+    const touch: Touch | null = row.submission_id ? raw.source : null;
+    const email = values.email ?? "",
+      phone = values.phone ?? "";
+    let { contact_id: contactId, decision } = row;
+    let candidates: { id: string; name: string }[] = [];
+    if (!contactId) {
+      const points = await identityPoints(tx, w, key, root, { email, phone });
+      const ids = [...new Set(points?.map((p) => p.id))];
+      candidates = (await pageContacts(tx, w, key, ids)).map(
+        ({ id, name }) => ({ id, name }),
+      );
+      const resolve = cmd.action === "resolve" && cmd.id === row.receipt;
+      if (resolve || (cmd.action === "process" && decision === "pending")) {
+        if (resolve) {
+          if (
+            decision !== "review" ||
+            !candidates.some((c) => c.id === cmd.contactId)
+          )
+            throw new CrmError(
+              409,
+              "STALE_MATCH",
+              "Review the current matching contacts.",
+            );
+          contactId = cmd.contactId;
+          decision = "resolved";
+          resolved = true;
+        } else if (!points) decision = "blocked";
+        else if (!ids.length) {
+          const person = await crmRepository(tx, w, key).save(
+            {
+              name: (values.name || values.company || email || phone).slice(
+                0,
+                140,
+              ),
+              email,
+              phone,
+              company: values.company,
+              source: "Hosted form",
+            },
+            new Date(),
+            actor,
+          );
+          contactId = person.id;
+          decision = "new";
+        } else if (
+          ids.length === 1 &&
+          (!email || points.some((p) => p.kind === "email")) &&
+          (!phone || points.some((p) => p.kind === "phone"))
+        ) {
+          contactId = ids[0];
+          decision = "matched";
+        } else decision = "review";
+        await tx.query(
+          "UPDATE crm.form_receipt SET decision=$3,contact_id=$4,processed_by=$5,processed_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2",
+          [w, row.receipt, decision, contactId, actor],
+        );
+      }
+      if (!points) continue;
+    }
+    // Rebuild touch snapshots in receipt order, including late resolutions.
+    if (contactId && touch)
+      touches.set(contactId, {
+        first: touches.get(contactId)?.first ?? touch,
+        last: touch,
+      });
+    const chain = contactId ? touches.get(contactId) : undefined;
+    entries.push({
+      id: row.receipt,
+      submissionId: row.submission_id ?? row.receipt,
+      at: row.received_at.toISOString(),
+      decision,
+      contactId,
+      formVersion: form.version,
+      consentVersion: form.consentVersion,
+      consent: form.consent,
+      answers: values,
+      candidates: decision === "review" ? candidates : [],
+      touch,
+      first: chain?.first ?? null,
+      last: chain?.last ?? null,
+    });
+  }
+  if (cmd.action === "resolve" && !resolved)
+    throw new CrmError(409, "STALE_MATCH", "This inquiry has changed.");
+  return { entries: entries.reverse() };
 }

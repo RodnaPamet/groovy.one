@@ -99,3 +99,38 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.inbox,
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.inbox {
+  margin-bottom: 20px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.actions button,
+.entry summary {
+  min-height: 44px;
+}
+.entry summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--accent);
+}
+.entry {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.entry h3 {
+  font-weight: 650;
+  font-size: 16px;
+}
+.entry .match {
+  white-space: normal;
+  height: auto;
+}

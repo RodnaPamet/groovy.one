@@ -333,6 +333,12 @@ for (const { width, height, theme } of profiles) {
         "Lead forms",
         button(page, "Validate preview"),
       );
+      await button(page, "Review inquiries").tap();
+      await capture(
+        "inquiries",
+        "Inquiry inbox",
+        button(page, "Refresh inquiries"),
+      );
       await nav("Integrations");
       const runway = page.getByRole("region", { name: "Runway", exact: true });
       await runway.getByRole("button", { name: "Set up" }).tap();
