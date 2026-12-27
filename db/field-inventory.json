@@ -64,7 +64,7 @@
   },
   "operational": {
     "crm.hosted_form": "workspace_id id version consent_version active published_at",
-    "crm.form_receipt": "workspace_id id form_id received_at",
+    "crm.form_receipt": "workspace_id id form_id received_at submission_id contact_id decision tracking_id processed_by processed_at",
     "crm.contact": "created_at id version workspace_id retired",
     "crm.integration": "binding_id credential_revision health owner_id provider revision state tested_at workspace_id",
     "crm.integration_event": "action actor_id elapsed_ms failure_code health occurred_at probe_id provider revision workspace_id",

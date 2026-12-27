@@ -911,9 +911,15 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
         form: { title: "Contact", fields: ["email"], consent: "Please reply." },
       })) as { form: { id: string } };
       const id = result.form.id;
-      await store.intake(id, { email: "canary@example.test", consent: true });
+      const inquiry = {
+        submissionId: randomUUID(),
+        email: "canary@example.test",
+        consent: true,
+      };
+      await Promise.all([store.intake(id, inquiry), store.intake(id, inquiry)]);
       await assert.rejects(
         store.intake(id, {
+          submissionId: randomUUID(),
           email: "canary@example.test",
           consent: true,
           workspace: "harbor",

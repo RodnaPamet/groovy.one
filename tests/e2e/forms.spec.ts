@@ -31,14 +31,26 @@ test("hosted embeds validate without staff access and expire on replacement", as
       visitor.getByRole("button", { name: "Send inquiry" }),
     ).toBeVisible();
     const embed = await page.getByLabel("Embed code").inputValue();
-    await visitor.setContent(embed);
+    await visitor.setContent(
+      embed.replace(url!, url! + "?utm_campaign=Summer"),
+    );
     const frame = visitor.frameLocator("iframe");
     await frame.getByLabel("Full name").fill("Visitor");
-    await frame.getByLabel("Email address").fill("inquiry@example.test");
+    await frame.getByLabel("Email address").fill("zoe.bennett@example.com");
     await frame.getByLabel("Company").fill("Synthetic");
-    await frame.getByRole("checkbox").check();
+    await frame.getByRole("checkbox", { name: /I agree/ }).check();
+    const optional = frame.getByRole("checkbox", { name: /measurement/ });
+    await expect(optional).not.toBeChecked();
+    await optional.check();
     await frame.getByRole("button", { name: "Send inquiry" }).click();
     await expect(frame.getByText(/inquiry was received/)).toBeVisible();
+    await button("Review inquiries").click();
+    await expect(page.getByText("Source · Summer")).toBeVisible();
+    await button("Process pending").click();
+    await expect(page.getByText("Visitor · matched")).toBeVisible();
+    await page.getByText("Consent and submission details").click();
+    await expect(page.getByText(/Accepted v1/)).toBeVisible();
+    await button("Close inquiries").click();
     await page
       .getByLabel("Consent text")
       .fill("Please respond to this inquiry.");

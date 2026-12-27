@@ -155,33 +155,22 @@ export async function importContacts(
 
   async function candidates(person: Person) {
     const alias = aliasIndex(key, source, person.external);
-    const email = key.emailIndex(person.email);
-    const phone = phoneIndex(key, person.phone);
+
     const { rows: aliases } = await tx.query<Entry>(
       "SELECT * FROM crm.import_entry WHERE workspace_id=$1 AND alias_index=$2",
       [workspace, alias],
     );
     const identity = aliases[0];
     if (identity) openReceipt(key, identity);
-    const { rows: points } = await tx.query<{ id: string; kind: string }>(
-      `SELECT id,'email' AS kind FROM crm.contact WHERE workspace_id=$1 AND email_index=$2
-  UNION SELECT id,'phone' FROM crm.contact WHERE workspace_id=$1 AND phone_index=$3
-  UNION SELECT contact_id,kind FROM crm.record_item WHERE workspace_id=$1 AND
-   ((kind='email' AND value_index=$2) OR (kind='phone' AND value_index=$3))`,
-      [workspace, email, phone],
+    const points = await identityPoints(
+      tx,
+      workspace,
+      key,
+      root,
+      person,
+      identity,
     );
-    if (identity) points.push({ id: identity.contact_id!, kind: "source ID" });
-    const markers = [
-      marker(root, workspace, "email", person.email),
-      marker(root, workspace, "phone", person.phone),
-    ].filter(Boolean);
-    const blocked = await tx.query(
-      `SELECT 1 FROM crm.disposition WHERE workspace_id=$1 AND
-      ((kind='erased' AND markers && $2::text[]) OR (kind IN ('compensated','erased') AND contact_id=ANY($3::uuid[])))
-       UNION ALL SELECT 1 FROM crm.preference_event WHERE workspace_id=$1 AND kind='erasure' AND (contact_id=ANY($3::uuid[]) OR exclusions && $2::text[]) LIMIT 1`,
-      [workspace, markers, points.map((p) => p.id)],
-    );
-    if (blocked.rows.length) return null;
+    if (!points) return null;
     const contacts = await pageContacts(
       tx,
       workspace,
@@ -384,4 +373,37 @@ export async function importContacts(
     );
   }
   return preview();
+}
+
+// Imports and public inquiries must respect the same aliases and deletion markers.
+export async function identityPoints(
+  tx: Transaction,
+  workspace: string,
+  key: WorkspaceCrypto,
+  root: Buffer,
+  person: { email: string; phone: string },
+  identity?: Entry,
+) {
+  const email = key.emailIndex(person.email);
+  const phone = phoneIndex(key, person.phone);
+  const { rows: points } = await tx.query<{ id: string; kind: string }>(
+    `SELECT id,'email' AS kind FROM crm.contact WHERE workspace_id=$1 AND email_index=$2
+  UNION SELECT id,'phone' FROM crm.contact WHERE workspace_id=$1 AND phone_index=$3
+  UNION SELECT contact_id,kind FROM crm.record_item WHERE workspace_id=$1 AND
+   ((kind='email' AND value_index=$2) OR (kind='phone' AND value_index=$3))`,
+    [workspace, email, phone],
+  );
+  if (identity) points.push({ id: identity.contact_id!, kind: "source ID" });
+  const markers = [
+    marker(root, workspace, "email", person.email),
+    marker(root, workspace, "phone", person.phone),
+  ].filter(Boolean);
+  const blocked = await tx.query(
+    `SELECT 1 FROM crm.disposition WHERE workspace_id=$1 AND
+      ((kind='erased' AND markers && $2::text[]) OR (kind IN ('compensated','erased') AND contact_id=ANY($3::uuid[])))
+       UNION ALL SELECT 1 FROM crm.preference_event WHERE workspace_id=$1 AND kind='erasure' AND (contact_id=ANY($3::uuid[]) OR exclusions && $2::text[]) LIMIT 1`,
+    [workspace, markers, points.map((p) => p.id)],
+  );
+  if (blocked.rows.length) return null;
+  return points;
 }

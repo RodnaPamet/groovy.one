@@ -8,6 +8,7 @@ import {
   type Definition,
   type Published,
 } from "./schema";
+import { Inquiries } from "./Inquiries";
 import { Intake } from "./Intake";
 import s from "./Forms.module.css";
 const initial: Definition = {
@@ -86,6 +87,9 @@ export function Forms({
           </p>
         </div>
       </div>
+      {last !== undefined && (
+        <Inquiries key={url} url={url} onDenied={onDenied} />
+      )}
       {error && (
         <p role="alert">
           {error}{" "}

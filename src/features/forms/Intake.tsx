@@ -1,9 +1,34 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Button } from "@inflect/ui/components/ui/button";
-import { answers, labels, type Definition, type Published } from "./schema";
+import {
+  answers,
+  labels,
+  touchSchema,
+  type Definition,
+  type Published,
+} from "./schema";
 import s from "./Forms.module.css";
+function measure(id: string) {
+  const params = new URLSearchParams(location.search);
+  const domain = document.referrer
+    ? touchSchema.shape.domain.safeParse(new URL(document.referrer).hostname)
+        .data
+    : undefined;
+  return touchSchema.safeParse({
+    policy: "optional-v1",
+    allowed: true,
+    domain,
+    ref: params.get("ref") ?? id,
+    ...Object.fromEntries(
+      ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"]
+        .filter((k) => params.has(k))
+        .map((k) => [k, params.get(k)]),
+    ),
+  }).data;
+}
 export function Intake({ form, id }: { form: Definition; id?: string }) {
+  const submissionId = useRef("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -19,6 +44,8 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
         if (pending) return;
         const element = e.currentTarget;
         const entries = new FormData(element);
+        const allowed = entries.has("measurement");
+        entries.delete("measurement");
         const result = answers(form).safeParse({
           ...Object.fromEntries(entries),
           consent: entries.has("consent"),
@@ -49,6 +76,7 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
           return;
         }
         setPending(true);
+        submissionId.current ||= crypto.randomUUID();
         try {
           const response = await fetch(
             "/api/intake?id=" + encodeURIComponent(id),
@@ -56,7 +84,11 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
               method: "POST",
               credentials: "omit",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(result.data),
+              body: JSON.stringify({
+                ...result.data,
+                submissionId: submissionId.current,
+                touch: allowed ? measure(id) : undefined,
+              }),
             },
           );
           if (response.ok) setSubmitted(true);
@@ -71,7 +103,7 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
       }}
     >
       <h2>{form.title}</h2>
-      <p>All fields are required.</p>
+      <p>All fields are required unless marked optional.</p>
       {form.fields.map((field) => {
         const props = {
           name: field,
@@ -123,6 +155,10 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
           {errors.consent}
         </small>
       )}
+      <label className={s.check}>
+        <input type="checkbox" name="measurement" />
+        Allow campaign and referring domain measurement (optional)
+      </label>
       {message && <p role="alert">{message}</p>}
       <Button type="submit" disabled={pending}>
         {id ? "Send inquiry" : "Validate preview"}

@@ -179,6 +179,16 @@ export async function bootstrap(db: Database, key: Buffer) {
       await tx.exec(
         await readFile(path.join(process.cwd(), "db", "020-forms.sql"), "utf8"),
       );
+    const inquiries = await tx.query(
+      "SELECT to_regclass('crm.inquiry_history') IS NULL AS pending",
+    );
+    if (inquiries.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "021-inquiries.sql"),
+          "utf8",
+        ),
+      );
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");
@@ -402,9 +412,9 @@ function createStore(
         app,
         token,
         id,
-        async (tx) => {
+        async (tx, scope) => {
           await lockIdentities(tx, id, true);
-          return forms(tx, id, key, body);
+          return forms(tx, id, key, body, scope.actor);
         },
         "admin",
         "forms.manage",
