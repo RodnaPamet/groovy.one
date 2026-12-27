@@ -345,6 +345,40 @@ for (const { width, height, theme } of profiles) {
         "Inquiry inbox",
         button(page, "Save assignment settings"),
       );
+      await button(page, "Publish form").tap();
+      const link = page.getByRole("link", { name: "Open hosted form" });
+      await expect(link).toBeVisible();
+      const url = new URL((await link.getAttribute("href"))!);
+      const path = "/api/intake?id=" + url.pathname.split("/").pop();
+      const schema = await (await page.request.get(path)).json();
+      const values: Record<string, string> = {
+        name: "Held visitor",
+        email: "held@example.test",
+        company: "Synthetic",
+      };
+      const answers = Object.fromEntries(
+        schema.fields.map((field: string) => [field, values[field]]),
+      );
+      const held = await page.request.post(path, {
+        headers: { Origin: url.origin },
+        data: {
+          ...answers,
+          consent: true,
+          website: "synthetic.test",
+          submissionId: crypto.randomUUID(),
+        },
+      });
+      expect(held.status()).toBe(200);
+      await button(page, "Withdraw form").tap();
+      await expect(link).toHaveCount(0);
+      await button(page, "Refresh inquiries").tap();
+      await capture(
+        "quarantine",
+        "Inquiry inbox",
+        button(page, "Release inquiry"),
+      );
+      await button(page, "Discard inquiry").tap();
+      await expect(button(page, "Release inquiry")).toHaveCount(0);
       await nav("Integrations");
       const runway = page.getByRole("region", { name: "Runway", exact: true });
       await runway.getByRole("button", { name: "Set up" }).tap();

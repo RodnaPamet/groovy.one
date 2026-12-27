@@ -916,7 +916,19 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
         email: "canary@example.test",
         consent: true,
       };
-      await Promise.all([store.intake(id, inquiry), store.intake(id, inquiry)]);
+      const deliveries = [];
+      for (let batch = 0; batch < 10; batch++)
+        deliveries.push(
+          ...(await Promise.all(
+            Array.from({ length: 10 }, () => store.intake(id, inquiry)),
+          )),
+        );
+      assert.equal(deliveries.length, 100);
+      assert.ok(
+        deliveries.every(
+          (result) => JSON.stringify(result) === '{"accepted":true}',
+        ),
+      );
       await assert.rejects(
         store.intake(id, {
           submissionId: randomUUID(),
@@ -953,10 +965,21 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
         minutes: 30,
         revision: 0,
       });
+      const outcomes = async () =>
+        (
+          await root.query<{ deals: number; tasks: number }>(
+            "SELECT (SELECT count(*)::int FROM crm.opportunity WHERE workspace_id='studio') AS deals,(SELECT count(*)::int FROM crm.record_item WHERE workspace_id='studio' AND revision=1 AND work_id IS NOT NULL) AS tasks",
+          )
+        ).rows[0];
+      const before = await outcomes();
       await Promise.all([
         forms({ action: "process" }),
         forms({ action: "process" }),
       ]);
+      await forms({ action: "process" });
+      const after = await outcomes();
+      assert.equal(after.deals, before.deals + 1);
+      assert.equal(after.tasks, before.tasks + 1);
       const claims = await root.query(
         "SELECT c.owner_id FROM crm.lead_claim c JOIN crm.record_item t ON t.workspace_id=c.workspace_id AND t.work_id=c.receipt_id AND t.deal_id=c.deal_id AND t.revision=1",
       );

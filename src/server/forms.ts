@@ -20,6 +20,11 @@ import type { Transaction } from "./types";
 
 const command = z.discriminatedUnion("action", [
   configureRoute,
+  z.strictObject({
+    action: z.literal("screen"),
+    id: z.uuid(),
+    result: z.enum(["released", "discarded"]),
+  }),
   z.strictObject({ action: z.literal("retry") }),
   z.strictObject({ action: z.literal("read") }),
   z.strictObject({ action: z.literal("inbox") }),
@@ -96,6 +101,7 @@ export async function forms(
     );
   const cmd = parsed.data;
   if (
+    cmd.action === "screen" ||
     cmd.action === "retry" ||
     cmd.action === "configureRoute" ||
     cmd.action === "inbox" ||
@@ -186,6 +192,7 @@ export async function intake(
     .extend({
       submissionId: z.uuid().toLowerCase(),
       touch: touchSchema.optional(),
+      website: z.string().max(512).optional(),
     })
     .safeParse(body);
   if (!parsed.success)
@@ -194,7 +201,11 @@ export async function intake(
       "INVALID_ANSWERS",
       "Check the required fields and consent.",
     );
-  const { submissionId, touch, ...values } = parsed.data;
+  const { submissionId, touch, website, ...values } = parsed.data;
+  const message = "message" in values ? String(values.message) : "";
+  const held =
+    Boolean(website?.trim()) ||
+    (message.match(/https?:\/\//gi)?.length ?? 0) >= 3;
   // Unknown references cannot redirect traffic or participate in attribution.
   const source = touch?.ref && touch.ref !== id ? null : (touch ?? null);
   const receipt = randomUUID();
@@ -203,8 +214,8 @@ export async function intake(
     context(row, receipt + ":" + submissionId),
     Buffer.from(JSON.stringify({ values, source })),
   );
-  await tx.query(
-    "INSERT INTO crm.form_receipt(workspace_id,id,form_id,payload_enc,submission_id,tracking_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
+  const inserted = await tx.query(
+    "INSERT INTO crm.form_receipt(workspace_id,id,form_id,payload_enc,submission_id,tracking_id,screening) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING",
     [
       row.workspace_id,
       receipt,
@@ -212,8 +223,27 @@ export async function intake(
       sealed,
       submissionId,
       source?.ref ?? null,
+      held ? "held" : "clear",
     ],
   );
+  // Only a new receipt consumes a slot. The publication lock serializes
+  // window changes, and throwing here rolls back the receipt too.
+  if (inserted.affectedRows) {
+    const charged = await tx.query(
+      `INSERT INTO crm.intake_window AS v(workspace_id,form_id,used) VALUES($1,$2,1)
+      ON CONFLICT(workspace_id,form_id) DO UPDATE SET
+      used=CASE WHEN v.opened_at<=excluded.opened_at-interval '60 seconds' THEN 1 ELSE v.used+1 END,
+      opened_at=CASE WHEN v.opened_at<=excluded.opened_at-interval '60 seconds' THEN excluded.opened_at ELSE v.opened_at END
+      WHERE v.used<60 OR v.opened_at<=excluded.opened_at-interval '60 seconds' RETURNING used`,
+      [row.workspace_id, row.id],
+    );
+    if (!charged.rows.length)
+      throw new CrmError(
+        429,
+        "INTAKE_BUSY",
+        "Please wait a minute and try again.",
+      );
+  }
   return { accepted: true };
 }
 
@@ -224,8 +254,10 @@ type Entry = Release & {
   payload_enc: Uint8Array;
   contact_id: string | null;
   decision: string;
+  screening: string;
 };
 type Action =
+  | { action: "screen"; id: string; result: "released" | "discarded" }
   | z.infer<typeof configureRoute>
   | { action: "process" | "inbox" | "retry" }
   | { action: "resolve"; id: string; contactId: string };
@@ -237,12 +269,29 @@ async function inbox(
   cmd: Action,
   identity: WorkspaceCrypto,
 ) {
+  if (
+    process.env.GROOVY_RECEIPT_ONLY === "1" &&
+    ["process", "retry", "resolve"].includes(cmd.action)
+  )
+    throw new CrmError(
+      503,
+      "PROCESSING_PAUSED",
+      "Processing is paused. New submissions are still saved.",
+    );
+  if (cmd.action === "screen") {
+    const review = await tx.query(
+      "UPDATE crm.form_receipt SET screening=$3,reviewed_by=$4,reviewed_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2 AND screening='held' RETURNING id",
+      [w, cmd.id, cmd.result, actor],
+    );
+    if (!review.rows.length)
+      throw new CrmError(409, "STALE_REVIEW", "Refresh the inquiry inbox.");
+  }
   const key = await loadWorkspaceKey(tx, root, w, "records");
   const { rows } = await tx.query<Entry>(
     `
- SELECT f.*, r.id AS receipt,r.submission_id,r.received_at,r.payload_enc,r.contact_id,r.decision
+ SELECT f.*, r.id AS receipt,r.submission_id,r.received_at,r.payload_enc,r.contact_id,r.decision,r.screening
  FROM crm.form_receipt r JOIN crm.hosted_form f ON f.workspace_id=r.workspace_id AND f.id=r.form_id
- WHERE r.workspace_id=$1 AND r.payload_enc IS NOT NULL AND r.decision<>'blocked'
+ WHERE r.workspace_id=$1 AND r.payload_enc IS NOT NULL AND r.decision<>'blocked' AND r.screening<>'discarded'
  ORDER BY r.received_at,r.id`,
     [w],
   );
@@ -265,6 +314,7 @@ async function inbox(
     const email = values.email ?? "",
       phone = values.phone ?? "";
     let { contact_id: contactId, decision } = row;
+    if (row.screening === "held") decision = "quarantine";
     let candidates: { id: string; name: string }[] = [];
     if (!contactId) {
       const points = await identityPoints(tx, w, key, root, { email, phone });

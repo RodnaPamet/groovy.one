@@ -199,6 +199,16 @@ export async function bootstrap(db: Database, key: Buffer) {
           "utf8",
         ),
       );
+    const screening = await tx.query(
+      "SELECT to_regclass('crm.intake_window') IS NULL AS pending",
+    );
+    if (screening.rows[0].pending)
+      await tx.exec(
+        await readFile(
+          path.join(process.cwd(), "db", "023-intake.sql"),
+          "utf8",
+        ),
+      );
   });
   // Never leave bootstrap privileges active for an accidental unscoped query.
   await db.exec("SET ROLE app_user");

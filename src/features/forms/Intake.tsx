@@ -44,6 +44,8 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
         if (pending) return;
         const element = e.currentTarget;
         const entries = new FormData(element);
+        const website = entries.get("website") || undefined;
+        entries.delete("website");
         const allowed = entries.has("measurement");
         entries.delete("measurement");
         const result = answers(form).safeParse({
@@ -86,6 +88,7 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 ...result.data,
+                website,
                 submissionId: submissionId.current,
                 touch: allowed ? measure(id) : undefined,
               }),
@@ -103,6 +106,15 @@ export function Intake({ form, id }: { form: Definition; id?: string }) {
       }}
     >
       <h2>{form.title}</h2>
+      {id && (
+        <input
+          hidden
+          tabIndex={-1}
+          aria-hidden="true"
+          name="website"
+          autoComplete="off"
+        />
+      )}
       <p>All fields are required unless marked optional.</p>
       {form.fields.map((field) => {
         const props = {
