@@ -109,6 +109,7 @@ test("immutable published forms, isolated intake and withdrawal", async (t) => {
   await visitor(first.id + "&workspace=harbor", submission, 400);
   await visitor(first.id, { ...submission, workspace: "harbor" }, 400);
   await visitor(first.id, { ...submission, consent: false }, 400);
+  await visitor(first.id, { ...submission, name: "x".repeat(33000) }, 413);
   await visitor(first.id, { ...submission, email: "invalid" }, 400);
   assert.deepEqual(await visitor(first.id, submission), { accepted: true });
   const second = (

@@ -65,19 +65,25 @@
         "app_user UPDATE(contact_id)",
         "app_user UPDATE(decision)",
         "app_user UPDATE(processed_at)",
-        "app_user UPDATE(processed_by)"
+        "app_user UPDATE(processed_by)",
+        "app_user UPDATE(reviewed_at)",
+        "app_user UPDATE(reviewed_by)",
+        "app_user UPDATE(screening)"
       ],
       "references": [
         "FOREIGN KEY (processed_by) REFERENCES iam.account(id)",
+        "FOREIGN KEY (reviewed_by) REFERENCES iam.account(id)",
         "FOREIGN KEY (workspace_id, contact_id) REFERENCES crm.contact(workspace_id, id)",
         "FOREIGN KEY (workspace_id, form_id) REFERENCES crm.hosted_form(workspace_id, id)",
         "FOREIGN KEY (workspace_id, tracking_id) REFERENCES crm.hosted_form(workspace_id, id)"
       ],
       "policies": [
-        "classify_receipt PERMISSIVE UPDATE TO app_user USING (crm.has_access(workspace_id, 'admin'::text) AND (decision = ANY (ARRAY['pending'::text, 'review'::text]))) CHECK (crm.has_access(workspace_id, 'admin'::text) AND (decision <> 'pending'::text) AND ((processed_by)::text = current_setting('app.actor_id'::text, true)) AND (processed_at IS NOT NULL))",
+        "classify_receipt PERMISSIVE UPDATE TO app_user USING (crm.has_access(workspace_id, 'admin'::text) AND (decision = ANY (ARRAY['pending'::text, 'review'::text])) AND (screening = ANY (ARRAY['clear'::text, 'released'::text]))) CHECK (crm.has_access(workspace_id, 'admin'::text) AND (decision <> 'pending'::text) AND ((processed_by)::text = current_setting('app.actor_id'::text, true)) AND (processed_at IS NOT NULL))",
+        "initial_screening RESTRICTIVE INSERT TO app_user CHECK ((screening = ANY (ARRAY['clear'::text, 'held'::text])) AND (reviewed_by IS NULL) AND (reviewed_at IS NULL))",
         "intake_initial RESTRICTIVE INSERT TO app_user CHECK ((submission_id IS NOT NULL) AND (payload_enc IS NOT NULL) AND (decision = 'pending'::text) AND (processed_by IS NULL) AND (processed_at IS NULL))",
         "intake_only PERMISSIVE INSERT TO app_user CHECK (((form_id)::text = current_setting('app.form_id'::text, true)) AND (EXISTS ( SELECT\n   FROM crm.hosted_form f\n  WHERE (f.active AND (f.workspace_id = form_receipt.workspace_id) AND (f.id = form_receipt.form_id)))))",
-        "receipt_admin PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)"
+        "receipt_admin PERMISSIVE SELECT TO app_user USING crm.has_access(workspace_id, 'admin'::text)",
+        "screen_receipt PERMISSIVE UPDATE TO app_user USING (crm.has_access(workspace_id, 'admin'::text) AND (screening = 'held'::text)) CHECK (crm.has_access(workspace_id, 'admin'::text) AND (decision = 'pending'::text) AND (screening = ANY (ARRAY['released'::text, 'discarded'::text])) AND ((reviewed_by)::text = current_setting('app.actor_id'::text, true)) AND (reviewed_at IS NOT NULL))"
       ]
     },
     {
@@ -115,6 +121,22 @@
       ],
       "triggers": [
         "O CREATE TRIGGER active_generation AFTER INSERT OR UPDATE ON crm.import_entry FOR EACH ROW EXECUTE FUNCTION crm.check_generation('records')"
+      ]
+    },
+    {
+      "name": "crm.intake_window",
+      "scope": "workspace",
+      "grants": [
+        "app_user INSERT",
+        "app_user SELECT",
+        "app_user UPDATE(opened_at)",
+        "app_user UPDATE(used)"
+      ],
+      "references": [
+        "FOREIGN KEY (workspace_id, form_id) REFERENCES crm.hosted_form(workspace_id, id)"
+      ],
+      "policies": [
+        "charge_publication PERMISSIVE ALL TO app_user USING (((form_id)::text = current_setting('app.form_id'::text, true)) AND (EXISTS ( SELECT\n   FROM crm.hosted_form f\n  WHERE (f.active AND (f.workspace_id = intake_window.workspace_id) AND (f.id = intake_window.form_id)))))"
       ]
     },
     {

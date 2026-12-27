@@ -44,7 +44,8 @@ export function Inquiries({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function load(
-    action: "inbox" | "process" | "resolve" | "retry" | "configureRoute",
+    action:
+      "inbox" | "process" | "resolve" | "retry" | "configureRoute" | "screen",
     id?: string,
     contactId?: string,
     config?: object,
@@ -196,6 +197,33 @@ export function Inquiries({
                   </p>
                 )}
               </details>
+              {e.decision === "quarantine" && (
+                <>
+                  <p>
+                    Held for possible spam. Release returns this inquiry to
+                    pending. Discard removes it from the inbox.
+                  </p>
+                  <div className={s.actions}>
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        load("screen", e.id, undefined, { result: "released" })
+                      }
+                    >
+                      Release inquiry
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        load("screen", e.id, undefined, { result: "discarded" })
+                      }
+                    >
+                      Discard inquiry
+                    </Button>
+                  </div>
+                </>
+              )}
               {e.decision === "review" && (
                 <>
                   <p>

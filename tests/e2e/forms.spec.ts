@@ -42,8 +42,25 @@ test("hosted embeds validate without staff access and expire on replacement", as
     const optional = frame.getByRole("checkbox", { name: /measurement/ });
     await expect(optional).not.toBeChecked();
     await optional.check();
-    await frame.getByRole("button", { name: "Send inquiry" }).click();
+    // Drop the acknowledgement after the database accepts the request.
+    const attempts: string[] = [];
+    await visitor.route("**/api/intake?*", async (route) => {
+      attempts.push(route.request().postDataJSON().submissionId);
+      if (attempts.length === 1) {
+        const original = await route.fetch();
+        expect(original.ok()).toBe(true);
+        await route.abort();
+      } else await route.continue();
+    });
+    const send = frame.getByRole("button", { name: "Send inquiry" });
+    await send.click();
+    await expect(frame.getByText(/Could not confirm submission/)).toBeVisible();
+    await send.click();
     await expect(frame.getByText(/inquiry was received/)).toBeVisible();
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]).toBeTruthy();
+    expect(attempts[0]).toBe(attempts[1]);
+    await visitor.unroute("**/api/intake?*");
     await button("Review inquiries").click();
     await expect(page.getByText("Source · Summer")).toBeVisible();
     await button("Process pending").click();
