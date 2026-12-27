@@ -939,6 +939,28 @@ test("PostgreSQL pool resets scope and enforces live grants on every checkout", 
         "SELECT workspace_id FROM crm.form_receipt",
       );
       assert.deepEqual(receipts.rows, [{ workspace_id: "studio" }]);
+      const forms = (body: object) =>
+        store.manage(token, "studio", "forms", body);
+      const inbox = (await forms({ action: "inbox" })) as {
+        settings: { people: Record<string, string> };
+      };
+      const admin = Object.keys(inbox.settings.people)[0];
+      await forms({
+        action: "configureRoute",
+        roster: [admin],
+        start: 0,
+        end: 24,
+        minutes: 30,
+        revision: 0,
+      });
+      await Promise.all([
+        forms({ action: "process" }),
+        forms({ action: "process" }),
+      ]);
+      const claims = await root.query(
+        "SELECT c.owner_id FROM crm.lead_claim c JOIN crm.record_item t ON t.workspace_id=c.workspace_id AND t.work_id=c.receipt_id AND t.deal_id=c.deal_id AND t.revision=1",
+      );
+      assert.deepEqual(claims.rows, [{ owner_id: admin }]);
       await store.manage(token, "studio", "forms", {
         action: "withdraw",
         previous: id,

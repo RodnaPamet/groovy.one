@@ -75,7 +75,24 @@ export const touchSchema = z.strictObject({
   ref: z.uuid().optional(),
 });
 export type Touch = z.infer<typeof touchSchema>;
+export type Settings = {
+  revision: number;
+  roster: string[];
+  start: number;
+  end: number;
+  minutes: number;
+  zone: string;
+  people: Record<string, string>;
+};
 export type Inquiry = {
+  assignment: {
+    owner: string | null;
+    deal: string | null;
+    due: string;
+    reason: string | null;
+    alert: string | null;
+    assigned: string | null;
+  } | null;
   id: string;
   submissionId: string;
   at: string;

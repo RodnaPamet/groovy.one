@@ -72,6 +72,37 @@ export function localDay(zone: string, now: Date) {
     day: "2-digit",
   }).format(now);
 }
+export async function workPeople(
+  tx: Transaction,
+  w: string,
+  actor: string,
+  role: Workspace["role"],
+  identity: WorkspaceCrypto,
+) {
+  const people = new Map([[actor, "You"]]);
+  if (role === "admin") {
+    await tx.exec("SET LOCAL ROLE access_user");
+    const members = await tx.query<{
+      id: string;
+      user_id: string;
+      email_enc: Uint8Array;
+      source: "membership.email" | "staff.email";
+    }>(
+      `SELECT m.id,m.user_id,m.email_enc,'membership.email' AS source FROM iam.membership m JOIN iam.account a ON a.id=m.user_id
+ WHERE m.workspace_id=$1 AND NOT m.revoked AND NOT a.disabled AND (m.role='editor' OR (m.role='admin' AND a.totp_enc IS NOT NULL))
+ UNION ALL SELECT f.id,f.user_id,f.email_enc,'staff.email' FROM iam.staff f
+ JOIN iam.assignment x ON x.staff_id=f.id AND x.agency_id=f.agency_id
+ JOIN iam.account a ON a.id=f.user_id JOIN iam.agency g ON g.id=f.agency_id
+ WHERE x.workspace_id=$1 AND x.role='editor' AND NOT f.revoked AND NOT a.disabled AND g.staff_enabled`,
+      [w],
+    );
+    await tx.exec("SET LOCAL ROLE app_user");
+    for (const m of members.rows)
+      if (m.user_id !== actor)
+        people.set(m.user_id, identity.open(m.id, m.source, m.email_enc));
+  }
+  return people;
+}
 export async function workday(
   tx: Transaction,
   w: string,
@@ -97,26 +128,7 @@ export async function workday(
       [w, cmd.zone],
     );
   }
-  const people = new Map([[actor, "You"]]);
-  if (role === "admin") {
-    await tx.exec("SET LOCAL ROLE access_user");
-    const members = await tx.query<{
-      id: string;
-      user_id: string;
-      email_enc: Uint8Array;
-    }>(
-      `SELECT m.id,m.user_id,m.email_enc FROM iam.membership m JOIN iam.account a ON a.id=m.user_id
- WHERE m.workspace_id=$1 AND NOT m.revoked AND NOT a.disabled AND (m.role='editor' OR (m.role='admin' AND a.totp_enc IS NOT NULL))`,
-      [w],
-    );
-    await tx.exec("SET LOCAL ROLE app_user");
-    for (const m of members.rows)
-      if (m.user_id !== actor)
-        people.set(
-          m.user_id,
-          identity.open(m.id, "membership.email", m.email_enc),
-        );
-  }
+  const people = await workPeople(tx, w, actor, role, identity);
   const first = new Map<string, Work>();
   const tasks = new Map<string, Task>();
   const { rows } = await tx.query<Row>(

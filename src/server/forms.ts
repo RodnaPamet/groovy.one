@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { routing, configureRoute } from "./routing";
+import type { WorkspaceCrypto } from "./protection";
 import { z } from "zod";
 import { crmRepository, pageContacts } from "./crm";
 import { identityPoints } from "./imports";
@@ -17,6 +19,8 @@ import { CrmError } from "./validation";
 import type { Transaction } from "./types";
 
 const command = z.discriminatedUnion("action", [
+  configureRoute,
+  z.strictObject({ action: z.literal("retry") }),
   z.strictObject({ action: z.literal("read") }),
   z.strictObject({ action: z.literal("inbox") }),
   z.strictObject({ action: z.literal("process") }),
@@ -81,6 +85,7 @@ export async function forms(
   root: Buffer,
   body: unknown,
   actor: string,
+  identity: WorkspaceCrypto,
 ) {
   const parsed = command.safeParse(body);
   if (!parsed.success)
@@ -91,11 +96,13 @@ export async function forms(
     );
   const cmd = parsed.data;
   if (
+    cmd.action === "retry" ||
+    cmd.action === "configureRoute" ||
     cmd.action === "inbox" ||
     cmd.action === "process" ||
     cmd.action === "resolve"
   )
-    return inbox(tx, w, root, actor, cmd);
+    return inbox(tx, w, root, actor, cmd, identity);
   const [last] = (
     await tx.query<Release>(
       "SELECT * FROM crm.hosted_form WHERE workspace_id=$1 ORDER BY version DESC LIMIT 1",
@@ -219,7 +226,8 @@ type Entry = Release & {
   decision: string;
 };
 type Action =
-  | { action: "process" | "inbox" }
+  | z.infer<typeof configureRoute>
+  | { action: "process" | "inbox" | "retry" }
   | { action: "resolve"; id: string; contactId: string };
 async function inbox(
   tx: Transaction,
@@ -227,6 +235,7 @@ async function inbox(
   root: Buffer,
   actor: string,
   cmd: Action,
+  identity: WorkspaceCrypto,
 ) {
   const key = await loadWorkspaceKey(tx, root, w, "records");
   const { rows } = await tx.query<Entry>(
@@ -237,6 +246,7 @@ async function inbox(
  ORDER BY r.received_at,r.id`,
     [w],
   );
+  const { settings, claim } = await routing(tx, w, actor, key, identity, cmd);
   const entries: Inquiry[] = [];
   const touches = new Map<string, { first: Touch; last: Touch }>();
   let resolved = false;
@@ -317,7 +327,20 @@ async function inbox(
         last: touch,
       });
     const chain = contactId ? touches.get(contactId) : undefined;
+    const route = contactId
+      ? await claim(row.receipt, row.received_at, contactId, decision)
+      : undefined;
     entries.push({
+      assignment: route
+        ? {
+            owner: route.owner_id,
+            deal: route.deal_id,
+            due: route.due_at.toISOString(),
+            reason: route.reason,
+            alert: route.alerted_at?.toISOString() ?? null,
+            assigned: route.assigned_at?.toISOString() ?? null,
+          }
+        : null,
       id: row.receipt,
       submissionId: row.submission_id ?? row.receipt,
       at: row.received_at.toISOString(),
@@ -335,5 +358,5 @@ async function inbox(
   }
   if (cmd.action === "resolve" && !resolved)
     throw new CrmError(409, "STALE_MATCH", "This inquiry has changed.");
-  return { entries: entries.reverse() };
+  return { settings, entries: entries.reverse() };
 }
