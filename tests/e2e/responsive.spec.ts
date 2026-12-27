@@ -339,6 +339,12 @@ for (const { width, height, theme } of profiles) {
         "Inquiry inbox",
         button(page, "Refresh inquiries"),
       );
+      await page.getByText("Assignment settings", { exact: true }).tap();
+      await capture(
+        "coverage",
+        "Inquiry inbox",
+        button(page, "Save assignment settings"),
+      );
       await nav("Integrations");
       const runway = page.getByRole("region", { name: "Runway", exact: true });
       await runway.getByRole("button", { name: "Set up" }).tap();

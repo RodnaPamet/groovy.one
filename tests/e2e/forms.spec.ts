@@ -50,6 +50,16 @@ test("hosted embeds validate without staff access and expire on replacement", as
     await expect(page.getByText("Visitor · matched")).toBeVisible();
     await page.getByText("Consent and submission details").click();
     await expect(page.getByText(/Accepted v1/)).toBeVisible();
+    await expect(
+      page.getByText(/Manager alert · No eligible rep/),
+    ).toBeVisible();
+    await page.getByText("Assignment settings", { exact: true }).click();
+    await page.getByRole("checkbox", { name: "You", exact: true }).check();
+    await button("Save assignment settings").click();
+    await expect(page.getByText(/Roster · 1 eligible/)).toBeVisible();
+    await button("Retry unassigned").click();
+    await expect(page.getByText(/Assigned to You/)).toBeVisible();
+    await expect(button("Retry unassigned")).toHaveCount(0);
     await button("Close inquiries").click();
     await page
       .getByLabel("Consent text")

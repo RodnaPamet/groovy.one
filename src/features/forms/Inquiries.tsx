@@ -5,7 +5,14 @@ import {
   messageFor,
   useSessionRequest,
 } from "@/features/access/request";
-import { fields, labels, type Inquiry, type Touch } from "./schema";
+import { Coverage } from "./Coverage";
+import {
+  type Settings,
+  fields,
+  labels,
+  type Inquiry,
+  type Touch,
+} from "./schema";
 import s from "./Forms.module.css";
 
 function summary(touch: Touch | null) {
@@ -33,21 +40,28 @@ export function Inquiries({
 }) {
   const request = useSessionRequest();
   const [entries, setEntries] = useState<Inquiry[]>();
+  const [settings, setSettings] = useState<Settings>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function load(
-    action: "inbox" | "process" | "resolve",
+    action: "inbox" | "process" | "resolve" | "retry" | "configureRoute",
     id?: string,
     contactId?: string,
+    config?: object,
   ) {
     setBusy(true);
     setError("");
     try {
-      const result = await request<{ entries: Inquiry[] }>(url, {
-        action,
-        id,
-        contactId,
-      });
+      const result = await request<{ entries: Inquiry[]; settings: Settings }>(
+        url,
+        {
+          action,
+          id,
+          contactId,
+          ...config,
+        },
+      );
+      setSettings(result.settings);
       setEntries(result.entries);
     } catch (e) {
       setEntries(undefined);
@@ -57,6 +71,8 @@ export function Inquiries({
       setBusy(false);
     }
   }
+  const waiting =
+    entries?.filter((e) => e.contactId && !e.assignment?.owner).length ?? 0;
   const pending = entries?.filter((e) => e.decision === "pending").length ?? 0;
   return (
     <section className={s.inbox} aria-label="Inquiry review">
@@ -79,7 +95,7 @@ export function Inquiries({
         )}
       </div>
       {error && <p role="alert">{error}</p>}
-      {entries && (
+      {entries && settings && (
         <div className={s.card}>
           <h2>Inquiry inbox</h2>
           <p role="status">
@@ -87,6 +103,30 @@ export function Inquiries({
             {entries.filter((e) => e.decision === "review").length} awaiting
             review
           </p>
+          <Coverage
+            settings={settings}
+            busy={busy}
+            save={(config) =>
+              load("configureRoute", undefined, undefined, config)
+            }
+          />
+          <p>
+            Roster ·{" "}
+            {settings.roster.filter((id) => settings.people[id]).length}{" "}
+            eligible · {settings.minutes} min response target
+          </p>
+          {waiting > 0 && (
+            <>
+              <h3>Manager inbox · {waiting} unassigned</h3>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => load("retry")}
+              >
+                Retry unassigned
+              </Button>
+            </>
+          )}
           {pending > 0 && (
             <>
               <p>
@@ -116,6 +156,24 @@ export function Inquiries({
                     </div>
                   ),
               )}
+              {e.assignment && (
+                <p>
+                  {e.assignment.owner
+                    ? "Assigned to " +
+                      (settings.people[e.assignment.owner] ?? "inactive member")
+                    : "Manager alert · " +
+                      {
+                        empty: "No eligible rep",
+                        closed: "Outside coverage",
+                        paused: "Pipeline paused",
+                      }[e.assignment.reason!]}
+                  <br />
+                  Response due ·{" "}
+                  <time dateTime={e.assignment.due}>
+                    {new Date(e.assignment.due).toLocaleString()}
+                  </time>
+                </p>
+              )}
               <p>Source · {summary(e.touch)}</p>
               {e.first && (
                 <p>
@@ -129,6 +187,7 @@ export function Inquiries({
                 <p>
                   Accepted v{e.consentVersion} · {e.consent}
                 </p>
+                {e.assignment?.deal && <p>Deal · {e.assignment.deal}</p>}
                 <p>Submission · {e.submissionId}</p>
                 {e.contactId && <p>Contact · {e.contactId}</p>}
                 {e.touch && (

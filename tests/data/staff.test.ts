@@ -170,6 +170,14 @@ test("agency assignments have independent scope, expiry and provenance", async (
     "only explicit roles reach the session and database, never admin functions",
     async () => {
       assert.deepEqual(user.agencies, []);
+      const eligible = async (workspace: string) =>
+        (
+          (await store.manage(owner, workspace, "forms", {
+            action: "inbox",
+          })) as { settings: { people: Record<string, string> } }
+        ).settings.people;
+      assert.equal((await eligible("studio"))[user.id], email);
+      assert.equal((await eligible("harbor"))[user.id], undefined);
       assert.deepEqual(await roles(), [
         ["studio", "editor"],
         ["harbor", "viewer"],
